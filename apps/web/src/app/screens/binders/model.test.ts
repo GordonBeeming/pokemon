@@ -9,6 +9,11 @@ import {
   pocketTargetDescription,
   pocketTitle,
   slotIdOf,
+  SPREAD_MIN_POCKET,
+  spreadGeometry,
+  spreadOf,
+  spreadPages,
+  spreadTurnTarget,
   trackGeometry,
 } from './model';
 
@@ -145,5 +150,75 @@ describe('trackGeometry', () => {
     }
     const desktop = trackGeometry(1100, 4, 1, { before: false, after: true });
     expect(desktop.offset).toBe(desktop.offsetRight);
+  });
+});
+
+describe('spread helpers', () => {
+  it('puts page 1 alone, then pairs 2-3, 4-5', () => {
+    expect([0, 1, 2, 3, 4, 5].map(spreadOf)).toEqual([0, 1, 1, 2, 2, 3]);
+    expect(spreadPages(0, 10)).toEqual([0]);
+    expect(spreadPages(1, 10)).toEqual([1, 2]);
+    expect(spreadPages(2, 10)).toEqual([3, 4]);
+  });
+
+  it('leaves the last spread with one page when the count is even', () => {
+    expect(spreadPages(2, 4)).toEqual([3]);
+    expect(spreadPages(2, 5)).toEqual([3, 4]);
+    expect(spreadPages(3, 5)).toEqual([]);
+  });
+
+  it('turns to the first page of the neighbouring spread, and stops at the ends', () => {
+    expect(spreadTurnTarget(0, 1, 10)).toBe(1);
+    expect(spreadTurnTarget(1, 1, 10)).toBe(3);
+    expect(spreadTurnTarget(2, 1, 10)).toBe(3);
+    expect(spreadTurnTarget(4, -1, 10)).toBe(1);
+    expect(spreadTurnTarget(1, -1, 10)).toBe(0);
+    expect(spreadTurnTarget(0, -1, 10)).toBeNull();
+    expect(spreadTurnTarget(9, 1, 10)).toBeNull();
+    expect(spreadTurnTarget(8, 1, 10)).toBe(9);
+    expect(spreadTurnTarget(0, 1, 1)).toBeNull();
+  });
+});
+
+describe('spreadGeometry', () => {
+  it('fits both pages and the peek slices inside the available width', () => {
+    for (const width of [900, 1400, 1700, 2400])
+      for (const columns of [3, 4])
+        for (const peek of [0, 1, 2] as const) {
+          const geometry = spreadGeometry(width, columns, peek);
+          expect(geometry.viewportWidth).toBeLessThanOrEqual(width);
+          expect(geometry.offset).toBe(geometry.offsetRight);
+        }
+  });
+
+  it('puts page 1 on the right and pairs odd-left, even-right after it', () => {
+    const g = spreadGeometry(1700, 3, 1);
+    expect(g.pageLeft(0)).toBe(g.pageWidth + g.binding);
+    expect(g.pageLeft(1)).toBe(g.spreadStride);
+    expect(g.pageLeft(2)).toBe(g.spreadStride + g.pageWidth + g.binding);
+    expect(g.pageLeft(3)).toBe(2 * g.spreadStride);
+    // The previous spread's right page ends one spine before the next spread starts, as
+    // single pages do, so the peek shows the same outer column.
+    expect(g.pageLeft(2) + g.pageWidth + g.spine).toBe(g.pageLeft(3));
+  });
+
+  it('draws the outer column of each neighbouring spread in the peek slices', () => {
+    const g = spreadGeometry(1700, 3, 1);
+    const shown = g.offset - g.spine;
+    expect(shown).toBe(g.pad + g.pocketWidth + g.gap);
+  });
+
+  it('never peeks more columns than a page has', () => {
+    const narrow = spreadGeometry(1700, 1, 2);
+    const one = spreadGeometry(1700, 1, 1);
+    expect(narrow.offset).toBe(one.offset);
+    expect(narrow.pocketWidth).toBe(one.pocketWidth);
+    expect(narrow.offset - narrow.spine).toBe(narrow.pad + narrow.pocketWidth + narrow.gap);
+  });
+
+  it('reaches the readable threshold at about 1050px of room, not before', () => {
+    expect(spreadGeometry(1000, 3, 1).pocketWidth).toBeLessThan(SPREAD_MIN_POCKET);
+    expect(spreadGeometry(1100, 3, 1).pocketWidth).toBeGreaterThanOrEqual(SPREAD_MIN_POCKET);
+    expect(spreadGeometry(1100, 4, 1).pocketWidth).toBeLessThan(SPREAD_MIN_POCKET);
   });
 });

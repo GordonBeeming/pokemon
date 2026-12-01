@@ -10,7 +10,17 @@ import {
 } from 'react';
 import type { BinderPageView, BinderSlotView } from '../../api/queries/binders';
 import { Icon } from '../../ui/icons';
-import { pocketState, trackGeometry, type CardLookup } from './model';
+import {
+  pocketState,
+  SPREAD_MIN_POCKET,
+  spreadGeometry,
+  spreadOf,
+  spreadPages,
+  spreadTurnTarget,
+  trackGeometry,
+  type CardLookup,
+  type TrackGeometry,
+} from './model';
 import { Pocket, PocketSizer } from './Pocket';
 
 // How long a dragged card has to hover over a neighbouring page's edge before the page
@@ -55,6 +65,9 @@ export interface PageTrackProps {
   ) => void;
   onDrop: (source: BinderSlotLocation, target: BinderSlotLocation) => void;
   onFlip: (delta: -1 | 1) => void;
+  /** Whether the track is drawing both sides of the open binder; reported on every
+   * change so the screen can turn a whole spread at a time. */
+  onSpreadChange?: (spread: boolean) => void;
   /** Previous/next buttons at the page's sides: in the gutter beside it (desktop) or
    * over its edges (phone). Omitted, the track draws none. */
   edgeButtons?: 'beside' | 'overlay';
@@ -116,10 +129,42 @@ export function PageTrack(props: PageTrackProps): ReactElement {
 
   const edges = props.edgeButtons;
   const available = Math.max(0, (width || 960) - (edges === 'beside' ? 2 * EDGE_BESIDE_PX : 0));
-  const geometry = trackGeometry(available, columns, peek, {
-    before: currentIndex > 0,
-    after: currentIndex + 1 < props.pageCount,
-  });
+  // A phone never spreads: its width is the page. The desktop layout, which draws its turn
+  // buttons beside the page, spreads once its
+  // pockets would still be readable, and the track falls back to one page when not.
+  const wideGeometry = edges === 'beside' ? spreadGeometry(available, columns, peek) : null;
+  const spreadGeo =
+    wideGeometry !== null && wideGeometry.pocketWidth >= SPREAD_MIN_POCKET ? wideGeometry : null;
+  const spread = spreadGeo !== null;
+  const geometry: TrackGeometry =
+    spreadGeo ??
+    trackGeometry(available, columns, peek, {
+      before: currentIndex > 0,
+      after: currentIndex + 1 < props.pageCount,
+    });
+  const currentSpread = spreadOf(currentIndex);
+  // Any change to the horizontal geometry (a resize, the peek setting, switching between
+  // spread and single) moves the track to its new offset at once; only page turns within
+  // unchanged geometry slide.
+  const [snapLayout, setSnapLayout] = useState(false);
+  const geometrySignature = `${spread}|${geometry.pocketWidth}|${geometry.pageWidth}|${geometry.offset}|${geometry.stride}|${spreadGeo?.spreadStride ?? 0}`;
+  useLayoutEffect(() => {
+    setSnapLayout(true);
+    const frame = requestAnimationFrame(() => requestAnimationFrame(() => setSnapLayout(false)));
+    return () => cancelAnimationFrame(frame);
+  }, [geometrySignature]);
+  const openPages = spread ? spreadPages(currentSpread, props.pageCount) : [currentIndex];
+
+  useEffect(() => {
+    latest.current.onSpreadChange?.(spread);
+  }, [spread]);
+
+  // Whether a turn of `delta` has anywhere to go: a page in single mode, a spread otherwise.
+  function canTurn(delta: -1 | 1): boolean {
+    if (spread) return spreadTurnTarget(currentIndex, delta, props.pageCount) !== null;
+    const target = currentIndex + delta;
+    return target >= 0 && target < props.pageCount;
+  }
 
   // The viewport is as tall as the tallest page drawn in it (a reserved page carries
   // a label line), never just the current one, so a peeked page is never cut off.
@@ -151,8 +196,7 @@ export function PageTrack(props: PageTrackProps): ReactElement {
   function armFlip(delta: -1 | 1): void {
     if (flip.current?.delta === delta) return;
     clearFlip();
-    const target = latest.current.currentIndex + delta;
-    if (target < 0 || target >= latest.current.pageCount) return;
+    if (!canTurn(delta)) return;
     flip.current = {
       delta,
       timer: setTimeout(() => {
@@ -242,7 +286,7 @@ export function PageTrack(props: PageTrackProps): ReactElement {
     slot: BinderSlotView,
     label: string,
   ): void {
-    if (!props.editable || at.page !== currentIndex || pocketState(slot) === 'empty') return;
+    if (!props.editable || !openPages.includes(at.page) || pocketState(slot) === 'empty') return;
     if (event.button !== 0) return;
     const touch = event.pointerType !== 'mouse';
     const state: DragState = {
@@ -285,7 +329,9 @@ export function PageTrack(props: PageTrackProps): ReactElement {
     }
   }
 
-  const trackX = geometry.offset - currentIndex * geometry.stride;
+  const trackX =
+    geometry.offset -
+    (spreadGeo ? currentSpread * spreadGeo.spreadStride : currentIndex * geometry.stride);
 
   // The pager's own controls are the keyboard route (and PageUp/PageDown work from
   // anywhere), so these pointer shortcuts stay out of the tab order.
@@ -295,10 +341,7 @@ export function PageTrack(props: PageTrackProps): ReactElement {
       tabIndex={-1}
       className={`page-edge page-edge-${edges ?? 'beside'} page-edge-${delta < 0 ? 'prev' : 'next'}`}
       aria-label={delta < 0 ? 'Previous page' : 'Next page'}
-      disabled={
-        props.busy === true ||
-        (delta < 0 ? currentIndex === 0 : currentIndex + 1 >= props.pageCount)
-      }
+      disabled={props.busy === true || !canTurn(delta)}
       onClick={() => props.onFlip(delta)}
     >
       <span className="page-edge-face">
@@ -329,31 +372,53 @@ export function PageTrack(props: PageTrackProps): ReactElement {
           className="page-track"
           style={{
             transform: `translateX(${trackX}px)`,
-            transition: props.reducedMotion
-              ? 'none'
-              : 'transform 360ms cubic-bezier(0.2, 0.7, 0.2, 1)',
+            transition:
+              props.reducedMotion || snapLayout
+                ? 'none'
+                : 'transform 360ms cubic-bezier(0.2, 0.7, 0.2, 1)',
           }}
         >
+          {spreadGeo && currentSpread <= 1 ? (
+            // The left side of the first spread: page 1 is the first thing in the binder.
+            <div
+              className="binder-inside-cover"
+              aria-hidden="true"
+              style={{ left: 0, width: spreadGeo.pageWidth }}
+            />
+          ) : null}
           {props.pages.map(({ index, page }) => {
-            const direction = index < currentIndex ? -1 : index > currentIndex ? 1 : 0;
+            // In a spread both pages of the open spread are "open"; a neighbour is
+            // whatever lies in another spread.
+            const place = spread ? spreadOf(index) : index;
+            const here = spread ? currentSpread : currentIndex;
+            const direction = place < here ? -1 : place > here ? 1 : 0;
+            // In a spread only the page next to the open pair on each side has a column
+            // showing; every other prefetched page is fully clipped.
+            const clipped =
+              spread &&
+              direction !== 0 &&
+              index !== (direction === -1 ? Math.max(0, 2 * here - 2) : 2 * here + 1);
             const reserved = page?.kind === 'reserved';
+            const focusedPage = spread && direction === 0 && index === currentIndex;
+            const side = spreadGeo ? (index % 2 === 1 ? 'left' : 'right') : null;
             return (
               <section
                 key={index}
-                className={`binder-page${direction === 0 ? '' : ' binder-page-peek'}${reserved ? ' binder-page-reserved' : ''}`}
+                className={`binder-page${direction === 0 ? '' : ' binder-page-peek'}${reserved ? ' binder-page-reserved' : ''}${side ? ` binder-page-${side}` : ''}${focusedPage ? ' binder-page-focused' : ''}`}
                 aria-label={
                   direction === 0 ? `Page ${index + 1}` : `Page ${index + 1}, neighbouring`
                 }
                 aria-hidden={
                   direction !== 0 &&
                   (peek === 0 ||
+                    clipped ||
                     (direction === -1 && geometry.offset === 0) ||
                     (direction === 1 && geometry.offsetRight === 0))
                     ? true
                     : undefined
                 }
                 style={{
-                  left: index * geometry.stride,
+                  left: spreadGeo ? spreadGeo.pageLeft(index) : index * geometry.stride,
                   width: geometry.pageWidth,
                   padding: geometry.pad,
                   gap: geometry.gap,
@@ -387,14 +452,14 @@ export function PageTrack(props: PageTrackProps): ReactElement {
                         const at = { page: index, row: slot.row, column: slot.column };
                         const key = locationKey(at);
                         const isSelected = sameLocation(props.selected, at);
+                        // One tab stop for the whole open spread: the focused page's.
                         const focusable =
                           direction === 0 &&
                           (isSelected ||
-                            (props.selected === null && slot.row === 0 && slot.column === 0) ||
-                            (props.selected !== null &&
-                              props.selected.page !== currentIndex &&
+                            (index === currentIndex &&
                               slot.row === 0 &&
-                              slot.column === 0));
+                              slot.column === 0 &&
+                              (props.selected === null || props.selected.page !== currentIndex)));
                         return (
                           <Pocket
                             key={key}

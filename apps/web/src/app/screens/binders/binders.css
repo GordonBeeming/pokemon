@@ -606,8 +606,41 @@ an action at the end */
 .binder-page-peek {
   opacity: 0.6;
 }
+/* A pointer-driven card drag starts on the card's art; the browser's own image drag
+   would otherwise start instead and cancel the pointer stream. */
+.binder-page img {
+  -webkit-user-drag: none;
+  user-drag: none;
+}
 .binder-page-reserved {
   background: #e7e0f3;
+}
+/* Spread: the two pages meet at the binding, so each squares and shades the edge
+   facing it. */
+.binder-page-left {
+  border-top-right-radius: 4px;
+  border-bottom-right-radius: 4px;
+  box-shadow: inset -12px 0 14px -12px rgb(15 23 42 / 28%);
+}
+.binder-page-right {
+  border-top-left-radius: 4px;
+  border-bottom-left-radius: 4px;
+  box-shadow: inset 12px 0 14px -12px rgb(15 23 42 / 28%);
+}
+/* The page the URL, selection and Manage page act on. */
+.binder-page-focused .binder-page-header > span:first-child {
+  color: var(--accent-deep);
+  text-decoration: underline 2px var(--accent);
+  text-underline-offset: 3px;
+}
+/* Left side of the first spread, where page 1 has no partner. */
+.binder-inside-cover {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, var(--rail-active-bg), var(--rail-bg));
+  border-radius: 14px 4px 4px 14px;
+  box-shadow: inset -12px 0 14px -12px rgb(0 0 0 / 45%);
 }
 .binder-page-header {
   display: flex;
@@ -1189,6 +1222,9 @@ an action at the end */
     display: none !important;
   }
   .binder-page-peek {
+    display: none;
+  }
+  .binder-inside-cover {
     display: none;
   }
   .binder-page {

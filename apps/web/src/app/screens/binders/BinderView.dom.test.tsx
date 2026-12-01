@@ -25,11 +25,22 @@ let server: FakeServer;
 let switchBinder: (binderId: string) => void = () => undefined;
 let initialSearch: BinderSearch = { page: 1, q: '' };
 let currentSearch: BinderSearch = initialSearch;
+// When set, route changes are held until released, so a test can look at the screen in
+// between a keypress and the URL it asks for.
+let holdSearches = false;
+let held: BinderSearch[] = [];
+let releaseSearches: () => void = () => undefined;
 
 function Screen(): ReactElement {
   const [binderId, setBinderId] = useState('binder_a');
   const [search, setSearch] = useState<BinderSearch>(initialSearch);
   currentSearch = search;
+  releaseSearches = () => {
+    holdSearches = false;
+    const next = held.at(-1);
+    held = [];
+    if (next) setSearch(next);
+  };
   switchBinder = (next) => {
     // Opening another binder by URL: new id, and that URL's own (empty) search.
     setBinderId(next);
@@ -39,7 +50,10 @@ function Screen(): ReactElement {
     <BinderDetail
       binderId={binderId}
       search={search}
-      onSearch={(next) => setSearch(next)}
+      onSearch={(next) => {
+        if (holdSearches) held.push(next);
+        else setSearch(next);
+      }}
       onOpenLibrary={() => undefined}
     />
   );
@@ -394,4 +408,167 @@ it('rotates through the binder write path without piling up visual success toast
   const writes = server.requests.filter((r) => r.method === 'PUT' && r.path.endsWith('/rotation'));
   expect(writes.map((r) => binderRotationRequestSchema.parse(r.body).rotation)).toEqual([90, 180]);
   expect(document.querySelector('.toast-viewport')?.textContent).not.toContain('Display rotated');
+});
+
+describe('BinderView spread keyboard', () => {
+  const clientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+
+  beforeEach(() => {
+    // happy-dom has no layout; a wide track parent is what makes the screen spread.
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get: () => 1800,
+    });
+    server = new FakeServer([makeBinder('binder_a', 'Alpha', 6)]);
+    server.install();
+    initialSearch = { page: 2, q: '' };
+    holdSearches = false;
+    held = [];
+  });
+  afterEach(() => {
+    if (clientWidth) Object.defineProperty(HTMLElement.prototype, 'clientWidth', clientWidth);
+    else Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth');
+  });
+
+  it('moves focus to the new spread on a turn, and the left-behind pocket stops acting', async () => {
+    await mount();
+    await waitFor(() => container.querySelector('.binder-page-focused') !== null);
+    const leaving = pocket('1:0:0');
+    leaving.focus();
+    await key(leaving, 'PageDown');
+    await waitFor(() => currentSearch.page === 4);
+    await waitFor(() => document.activeElement === pocket('3:0:0'));
+    // Page 2 is still drawn as a clipped neighbour; its keys must not arm a move.
+    await key(pocket('1:0:0'), 'm');
+    expect(container.textContent).not.toContain('Moving');
+  });
+
+  it('carries focus across the binding to the exact partner pocket', async () => {
+    await mount();
+    await waitFor(() => container.querySelector('.binder-page-focused') !== null);
+    const edge = pocket('1:1:2');
+    edge.focus();
+    await key(edge, 'ArrowRight');
+    await waitFor(() => currentSearch.page === 3);
+    await waitFor(() => document.activeElement === pocket('2:1:0'));
+    await key(pocket('2:1:0'), 'ArrowLeft');
+    await waitFor(() => currentSearch.page === 2);
+    await waitFor(() => document.activeElement === pocket('1:1:2'));
+  });
+
+  it('keeps focus where it is until the route has made the partner page current', async () => {
+    await mount();
+    await waitFor(() => container.querySelector('.binder-page-focused') !== null);
+    const edge = pocket('1:1:2');
+    edge.focus();
+    holdSearches = true;
+    await key(edge, 'ArrowRight');
+    await flush();
+    expect(document.activeElement).toBe(edge);
+    await step(() => releaseSearches());
+    await waitFor(() => document.activeElement === pocket('2:1:0'));
+  });
+
+  it('drops an armed move where focus followed a page turn, not at the old cursor', async () => {
+    await mount();
+    await waitFor(() => container.querySelector('.binder-page-focused') !== null);
+    const source = pocket('1:0:0');
+    source.focus();
+    await key(source, 'm');
+    await focusedKey('ArrowDown');
+    await key(document.activeElement ?? document.body, 'PageDown');
+    await waitFor(() => currentSearch.page === 4);
+    await waitFor(() => document.activeElement === pocket('3:0:0'));
+    await focusedKey('Enter');
+    await waitFor(() => server.count('POST', '/swap') === 1);
+    const swap = server.requests.find((request) => request.path.endsWith('/swap'));
+    expect(swap?.body).toMatchObject({
+      source: { page: 1, row: 0, column: 0 },
+      target: { page: 3, row: 0, column: 0 },
+    });
+  });
+
+  it('picks up from the pocket that has focus on the partner page, and says so in the URL', async () => {
+    await mount();
+    await waitFor(() => container.querySelector('.binder-page-focused') !== null);
+    // Focus without a click: the URL still names page 2.
+    const partner = pocket('2:0:0');
+    partner.focus();
+    await key(partner, 'm');
+    await waitFor(() => currentSearch.mode === 'move');
+    expect(currentSearch.page).toBe(3);
+    expect(currentSearch.sel).toBe('binder_a_page2:0:0');
+  });
+
+  it('drops a keyboard move on the focused pocket after a direct page change', async () => {
+    await mount();
+    await waitFor(() => container.querySelector('.binder-page-focused') !== null);
+    const source = pocket('1:0:0');
+    source.focus();
+    await key(source, 'm');
+    await focusedKey('ArrowDown');
+    // The page form moves to page 3 (same spread) and leaves the cursor on page 2.
+    const input = container.querySelector<HTMLInputElement>('input[aria-label="Go to page"]');
+    const go = [...container.querySelectorAll('.page-jump button')].find(
+      (button) => button.textContent === 'Go',
+    );
+    if (!input || !go) throw new Error('Missing page jump form');
+    await setInput(input, '3');
+    await step(() => (go as HTMLButtonElement).click());
+    await waitFor(() => currentSearch.page === 3);
+    const target = pocket('2:0:1');
+    target.focus();
+    await key(target, 'Enter');
+    await waitFor(() => server.count('POST', '/swap') === 1);
+    const swap = server.requests.find((request) => request.path.endsWith('/swap'));
+    expect(swap?.body).toMatchObject({
+      source: { page: 1, row: 0, column: 0 },
+      target: { page: 2, row: 0, column: 1 },
+    });
+  });
+
+  it('keeps an armed move when a slow write settles after picking up on the partner page', async () => {
+    const binder = server.binders[0];
+    const slot = binder?.pages[1]?.[0];
+    if (!binder || !slot) throw new Error('Missing binder fixture');
+    slot.assignedCardId = 'placed-card';
+    server.overrides.push((request) => {
+      if (request.method !== 'PUT' || !request.path.endsWith('/rotation')) return undefined;
+      slot.rotation = binderRotationRequestSchema.parse(request.body).rotation;
+      binder.revision++;
+      return server.handle({
+        method: 'GET',
+        path: `/api/binders/versions/${binder.versionId}?page=1&limit=1`,
+        body: undefined,
+      });
+    });
+    const inner = globalThis.fetch;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+      init?.method === 'PUT' && input.endsWith('/rotation')
+        ? gate.then(() => inner(input, init))
+        : inner(input, init),
+    );
+    await mount();
+    await waitFor(() => container.querySelector('.binder-page-focused') !== null);
+    await step(() => pocket('1:0:0').click());
+    const rotate = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Rotate display',
+    );
+    if (!rotate) throw new Error('Missing Rotate');
+    await step(() => rotate.click());
+    const partner = pocket('2:0:0');
+    partner.focus();
+    await key(partner, 'm');
+    await waitFor(() => currentSearch.mode === 'move');
+    expect(currentSearch.page).toBe(3);
+    await step(() => release());
+    await waitFor(() => slot.rotation === 90);
+    await flush();
+    expect(currentSearch.mode).toBe('move');
+    expect(currentSearch.page).toBe(3);
+  });
 });
