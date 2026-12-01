@@ -20,7 +20,11 @@ async function roomyBinder(request: APIRequestContext): Promise<SpreadBinder> {
   for (const binder of ordered) {
     const versionId = await activeVersionId(request, binder.id);
     const first = await api.binderPage(request, versionId, 0);
-    if (first.version.pageCount >= 6 && first.version.layout.columns === 3) {
+    if (
+      first.version.pageCount >= 6 &&
+      first.version.layout.columns === 3 &&
+      first.version.layout.rows >= 3
+    ) {
       // The spread is drawn with its neighbours' outer column showing.
       const patched = await request.patch(`/api/binders/${binder.id}`, {
         data: { peekColumns: 1 },
@@ -29,7 +33,7 @@ async function roomyBinder(request: APIRequestContext): Promise<SpreadBinder> {
       return { id: binder.id, versionId, pageCount: first.version.pageCount };
     }
   }
-  throw new Error('No 3-column binder with at least 6 pages exists in this database copy.');
+  throw new Error('No 3-column, 3-row binder with at least 6 pages exists in this database copy.');
 }
 
 async function open(page: Page, binder: SpreadBinder, pageNumber: number): Promise<void> {
