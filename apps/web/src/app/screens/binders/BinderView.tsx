@@ -584,8 +584,9 @@ export function BinderView({
     return spread ? openSpread.includes(page) : page === pageIndex;
   }
 
-  function moveCursorBy(dx: number, dy: number): void {
-    const from = moveCursor ?? { page: pageIndex, row: 0, column: 0 };
+  // Steps from the pocket that has focus (`from`), not the stored cursor, which a direct
+  // page change can leave behind.
+  function moveCursorBy(dx: number, dy: number, from: BinderSlotLocation): void {
     let { page, row, column } = isOpenPage(from.page)
       ? from
       : { page: pageIndex, row: 0, column: 0 };
@@ -626,7 +627,7 @@ export function BinderView({
     if (moveSource) {
       if (delta) {
         event.preventDefault();
-        moveCursorBy(delta[0], delta[1]);
+        moveCursorBy(delta[0], delta[1], at);
       } else if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
         // Enter drops on the pocket that has focus. The cursor only moves focus along, and

@@ -190,10 +190,11 @@ test('keyboard move: m, arrow keys, Enter', async ({ page }) => {
   const dRow = emptyAt.row - placedAt.row;
   const dCol = emptyAt.column - placedAt.column;
   for (let i = 0; i < Math.abs(dRow); i += 1)
-    await sourceLocator.press(dRow > 0 ? 'ArrowDown' : 'ArrowUp');
+    await page.keyboard.press(dRow > 0 ? 'ArrowDown' : 'ArrowUp');
   for (let i = 0; i < Math.abs(dCol); i += 1)
-    await sourceLocator.press(dCol > 0 ? 'ArrowRight' : 'ArrowLeft');
-  await sourceLocator.press('Enter');
+    await page.keyboard.press(dCol > 0 ? 'ArrowRight' : 'ArrowLeft');
+  // Keys follow focus, which the arrows moved to the chosen pocket; Enter drops there.
+  await page.keyboard.press('Enter');
 
   await expect(page.locator('p.sr-only[role="status"]')).toHaveText(
     new RegExp(`^Moved to page ${placedAt.page + 1}`),

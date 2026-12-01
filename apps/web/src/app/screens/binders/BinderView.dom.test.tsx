@@ -571,4 +571,26 @@ describe('BinderView spread keyboard', () => {
     expect(currentSearch.mode).toBe('move');
     expect(currentSearch.page).toBe(3);
   });
+
+  it('steps an armed move from the focused pocket after a direct page change', async () => {
+    await mount();
+    await waitFor(() => container.querySelector('.binder-page-focused') !== null);
+    const source = pocket('1:0:0');
+    source.focus();
+    await key(source, 'm');
+    const input = container.querySelector<HTMLInputElement>('input[aria-label="Go to page"]');
+    const go = [...container.querySelectorAll('.page-jump button')].find(
+      (button) => button.textContent === 'Go',
+    );
+    if (!input || !go) throw new Error('Missing page jump form');
+    await setInput(input, '3');
+    await step(() => (go as HTMLButtonElement).click());
+    await waitFor(() => currentSearch.page === 3);
+    const here = pocket('2:1:1');
+    here.focus();
+    await key(here, 'ArrowRight');
+    // The cursor continues from the focused pocket on page 3, not from page 2's.
+    expect(pocket('2:1:2').className).toContain('pocket-move-cursor');
+    expect(document.activeElement).toBe(pocket('2:1:2'));
+  });
 });
