@@ -50,15 +50,25 @@ function page(index: number): BinderPageView {
 
 async function renderTrack(
   peek: PeekColumns,
-  edges: { edgeButtons?: 'beside' | 'overlay'; currentIndex?: number; onFlip?: () => void } = {},
+  edges: {
+    edgeButtons?: 'beside' | 'overlay';
+    currentIndex?: number;
+    onFlip?: () => void;
+    pageCount?: number;
+    onSpreadChange?: (spread: boolean) => void;
+  } = {},
 ): Promise<void> {
+  const pageCount = edges.pageCount ?? 3;
   await step(() =>
     root.render(
       <PageTrack
         edgeButtons={edges.edgeButtons}
-        pages={[0, 1, 2].map((index) => ({ index, page: page(index) }))}
+        pages={Array.from({ length: pageCount }, (_unused, index) => ({
+          index,
+          page: page(index),
+        }))}
         currentIndex={edges.currentIndex ?? 1}
-        pageCount={3}
+        pageCount={pageCount}
         rows={3}
         columns={3}
         peek={peek}
@@ -75,6 +85,7 @@ async function renderTrack(
         onPocketKeyDown={vi.fn()}
         onDrop={vi.fn()}
         onFlip={edges.onFlip ?? vi.fn()}
+        onSpreadChange={edges.onSpreadChange}
       />,
     ),
   );
@@ -150,5 +161,102 @@ describe('PageTrack edge buttons', () => {
   it('draws no edge buttons unless asked', async () => {
     await renderTrack(0);
     expect(container.querySelector('.page-edge')).toBeNull();
+  });
+});
+
+describe('PageTrack spread', () => {
+  const clientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+  function giveRoom(width: number): void {
+    // happy-dom has no layout, so the measured width of the track's parent is stubbed.
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get: () => width,
+    });
+  }
+  afterEach(() => {
+    if (clientWidth) Object.defineProperty(HTMLElement.prototype, 'clientWidth', clientWidth);
+    else Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth');
+  });
+  const section = (index: number): HTMLElement => {
+    const found = container.querySelector<HTMLElement>(`section[aria-label^="Page ${index + 1}"]`);
+    if (!found) throw new Error(`page ${index + 1} is not drawn`);
+    return found;
+  };
+
+  it('shows both pages of the open spread un-hidden, with neighbours as peeks', async () => {
+    giveRoom(1800);
+    const onSpreadChange = vi.fn();
+    await renderTrack(1, {
+      edgeButtons: 'beside',
+      currentIndex: 1,
+      pageCount: 6,
+      onSpreadChange,
+    });
+    expect(onSpreadChange).toHaveBeenLastCalledWith(true);
+    for (const index of [1, 2]) {
+      expect(section(index).className).not.toMatch(/binder-page-peek/u);
+      expect(section(index).getAttribute('aria-hidden')).toBeNull();
+      expect(section(index).getAttribute('aria-label')).toBe(`Page ${index + 1}`);
+    }
+    for (const index of [0, 3]) expect(section(index).className).toMatch(/binder-page-peek/u);
+    expect(section(1).className).toMatch(/binder-page-left/u);
+    expect(section(2).className).toMatch(/binder-page-right/u);
+    expect(section(1).className).toMatch(/binder-page-focused/u);
+    expect(section(2).className).not.toMatch(/binder-page-focused/u);
+    // One tab stop across both open pages.
+    const stops = container.querySelectorAll('.binder-page:not(.binder-page-peek) [tabindex="0"]');
+    expect(stops).toHaveLength(1);
+    expect(container.querySelector('.binder-inside-cover')).not.toBeNull();
+  });
+
+  it('hides prefetched pages that are fully clipped, keeping only the adjacent edges', async () => {
+    giveRoom(1800);
+    await renderTrack(1, { edgeButtons: 'beside', currentIndex: 3, pageCount: 8 });
+    // Open spread is pages 4-5; page 3 and page 6 show their outer column.
+    for (const index of [1, 2, 5, 6, 7])
+      expect(section(index).getAttribute('aria-hidden'), `page ${index + 1}`).toBe(
+        index === 2 || index === 5 ? null : 'true',
+      );
+    for (const index of [3, 4]) expect(section(index).getAttribute('aria-hidden')).toBeNull();
+  });
+
+  it('draws page 1 alone on the right of an inside cover', async () => {
+    giveRoom(1800);
+    await renderTrack(1, { edgeButtons: 'beside', currentIndex: 0, pageCount: 6 });
+    const cover = container.querySelector<HTMLElement>('.binder-inside-cover');
+    expect(cover?.getAttribute('aria-hidden')).toBe('true');
+    expect(cover?.style.left).toBe('0px');
+    expect(section(0).className).toMatch(/binder-page-right/u);
+    expect(section(0).className).not.toMatch(/binder-page-peek/u);
+    expect(section(1).className).toMatch(/binder-page-peek/u);
+    expect(Number.parseFloat(section(0).style.left)).toBeGreaterThan(
+      Number.parseFloat(cover?.style.width ?? '0'),
+    );
+  });
+
+  it('turns a spread at a time: the buttons are disabled at the ends of the spreads', async () => {
+    giveRoom(1800);
+    await renderTrack(1, { edgeButtons: 'beside', currentIndex: 0, pageCount: 3 });
+    const prev = container.querySelector<HTMLButtonElement>('.page-edge-prev');
+    const next = container.querySelector<HTMLButtonElement>('.page-edge-next');
+    expect(prev?.disabled).toBe(true);
+    expect(next?.disabled).toBe(false);
+    await renderTrack(1, { edgeButtons: 'beside', currentIndex: 2, pageCount: 3 });
+    expect(next?.disabled).toBe(true);
+    expect(prev?.disabled).toBe(false);
+  });
+
+  it('stays on one page without room, and on a phone however wide', async () => {
+    giveRoom(1100);
+    const onSpreadChange = vi.fn();
+    await renderTrack(1, { edgeButtons: 'beside', currentIndex: 1, onSpreadChange });
+    expect(onSpreadChange).toHaveBeenLastCalledWith(false);
+    expect(container.querySelector('.binder-inside-cover')).toBeNull();
+    expect(container.querySelector('.binder-page-focused')).toBeNull();
+
+    giveRoom(2400);
+    await renderTrack(1, { edgeButtons: 'overlay', currentIndex: 1, onSpreadChange });
+    expect(onSpreadChange).toHaveBeenLastCalledWith(false);
+    expect(container.querySelector('.binder-inside-cover')).toBeNull();
   });
 });

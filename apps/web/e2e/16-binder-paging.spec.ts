@@ -33,6 +33,12 @@ async function openAt(page: Page, binder: PagedBinder, pageNumber: number): Prom
   ).toBeVisible();
 }
 
+// These checks are about turning and drawing one page at a time. The desktop project is
+// wide enough to show two pages at once (see 24-binder-spread), so they pin the narrow
+// desktop size, which keeps the beside-the-page layout but leaves too little room for a
+// spread even with the peek set to None (the zero-peek spread needs about 1160px).
+const SINGLE_PAGE_VIEWPORT = { width: 1024, height: 768 };
+
 async function expectNoSidewaysScroll(page: Page): Promise<void> {
   const overflow = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
@@ -119,6 +125,7 @@ test.describe('desktop', () => {
   test('the buttons beside the binder turn the page both ways and stop at the ends', async ({
     page,
   }) => {
+    await page.setViewportSize(SINGLE_PAGE_VIEWPORT);
     const binder = await pagedBinder(page.request);
     await openAt(page, binder, 1);
     await expect(edge(page, 'Previous page')).toBeDisabled();
@@ -146,6 +153,7 @@ test.describe('desktop', () => {
   });
 
   test('the pager sits under the binder and its page jump works', async ({ page }) => {
+    await page.setViewportSize(SINGLE_PAGE_VIEWPORT);
     const binder = await pagedBinder(page.request);
     await openAt(page, binder, 1);
     const pager = page.locator('.binder-pager');
@@ -163,6 +171,7 @@ test.describe('desktop', () => {
   test('a long jump with neighbouring pages showing draws the page it names', async ({ page }) => {
     // Focusing the landed-on pocket while the track was still sliding used to scroll
     // the clipped viewport sideways, so "Page 38" drew page 39 or 40.
+    await page.setViewportSize(SINGLE_PAGE_VIEWPORT);
     const binder = await pagedBinder(page.request, 'National Pokedex');
     test.skip(binder.pageCount < 20, 'needs a long binder with bookmarks');
     const before = (await api.listBinders(page.request)).find((item) => item.id === binder.id);

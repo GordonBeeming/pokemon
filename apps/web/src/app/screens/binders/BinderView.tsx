@@ -57,6 +57,9 @@ import {
   pocketTargetDescription,
   pocketTitle,
   slotIdOf,
+  spreadOf,
+  spreadPages,
+  spreadTurnTarget,
 } from './model';
 import { locationKey, PageTrack, type TrackPage } from './PageTrack';
 import {
@@ -177,6 +180,8 @@ export function BinderView({
   // Phone only: the jump sheet (page number, bookmarks) or the tools sheet.
   const [phoneSheet, setPhoneSheet] = useState<'jump' | 'tools' | null>(null);
   const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
+  // Set by the page track once it has measured whether both sides of the open binder fit.
+  const [spread, setSpread] = useState(false);
   const { palette } = useFramePalette();
   const clipboard = useCardClipboard();
   const binders = useBinders();
@@ -186,15 +191,18 @@ export function BinderView({
 
   // Last page count seen for this version, so neighbours past the end aren't requested
   // once it's known.
-  const knownPageCount = useRef<number | null>(null);
+  const [knownCount, setKnownCount] = useState<{ versionId: string; count: number } | null>(null);
+  const knownPageCount = knownCount && knownCount.versionId === versionId ? knownCount.count : null;
+  // A spread draws the partner page and a peek of each neighbouring spread, so the page
+  // window reaches one further each way than a single page does.
+  const windowReach = spread ? 3 : 2;
   const windowIndexes = useMemo(
     () =>
-      [pageIndex - 2, pageIndex - 1, pageIndex, pageIndex + 1, pageIndex + 2].filter(
-        (i) =>
-          i >= 0 &&
-          (knownPageCount.current === null || i < knownPageCount.current || i === pageIndex),
-      ),
-    [pageIndex],
+      Array.from(
+        { length: 2 * windowReach + 1 },
+        (_unused, step) => pageIndex - windowReach + step,
+      ).filter((i) => i >= 0 && (knownPageCount === null || i < knownPageCount || i === pageIndex)),
+    [pageIndex, windowReach, knownPageCount],
   );
   const pageQueries = useBinderPages(versionId, windowIndexes);
   const windows = pageQueries.map((query) => query.data);
@@ -203,7 +211,30 @@ export function BinderView({
   const currentQuery = pageQueries[windowIndexes.indexOf(pageIndex)];
   const version = current?.version;
   const pageCount = version?.pageCount ?? 0;
-  if (version) knownPageCount.current = version.pageCount;
+  const versionPageCount = version?.pageCount;
+  useEffect(() => {
+    if (versionId && versionPageCount !== undefined)
+      setKnownCount((known) =>
+        known?.versionId === versionId && known.count === versionPageCount
+          ? known
+          : { versionId, count: versionPageCount },
+      );
+  }, [versionId, versionPageCount]);
+  const openSpread = spread ? spreadPages(spreadOf(pageIndex), pageCount) : [];
+  const spreadFirst = openSpread[0];
+  const spreadLast = openSpread[openSpread.length - 1];
+  const spreadLabel =
+    spreadFirst !== undefined && spreadLast !== undefined && spreadLast > spreadFirst
+      ? `Pages ${spreadFirst + 1}\u2013${spreadLast + 1}`
+      : `Page ${(spreadFirst ?? pageIndex) + 1}`;
+  const spreadSteps =
+    spread && pageCount > 0
+      ? {
+          prev: spreadTurnTarget(pageIndex, -1, pageCount),
+          next: spreadTurnTarget(pageIndex, 1, pageCount),
+          last: spreadPages(spreadOf(pageCount - 1), pageCount)[0] ?? 0,
+        }
+      : undefined;
   const loadedPages = windows.flatMap((window) => window?.pages ?? []);
   const cards = usePageCards(loadedPages);
   const summary = useBinderSummary(versionId);
@@ -270,6 +301,19 @@ export function BinderView({
   const [navigationEpoch, setNavigationEpoch] = useState(0);
   const pendingSelect = useRef<PendingSelect | null>(null);
   const pendingFocus = useRef<'selected' | 'first' | null>('selected');
+  // An exact pocket to focus once it is drawn; cleared only when it really has focus, so a
+  // render before the route or the page data arrives can't consume or cancel it.
+  const focusTarget = useRef<BinderSlotLocation | null>(null);
+  useEffect(() => {
+    const target = focusTarget.current;
+    // The target's page may already be drawn as a partner or neighbour; wait until the
+    // route has made it the current page so grid keys and focus agree.
+    if (!target || target.page !== pageIndex) return;
+    const element = document.querySelector<HTMLElement>(`[data-pocket="${locationKey(target)}"]`);
+    if (!element) return;
+    if (document.activeElement !== element) focusPocket(target, false);
+    if (document.activeElement === element) focusTarget.current = null;
+  });
   // A bookmark names its page by id. If the page cached at that position turns out to
   // be a different page (pages were inserted or moved since it was fetched, say in
   // another tab), it's refetched rather than shown as the bookmarked page.
@@ -306,6 +350,25 @@ export function BinderView({
       );
     },
     [navigate, search, pageCount, pageIndex, moveSource],
+  );
+
+  // One page turn for every route (edge buttons, keys, swipes, the pager): a whole
+  // spread when both sides are showing, a page otherwise.
+  const turn = useCallback(
+    (delta: -1 | 1) => {
+      const target = spread ? spreadTurnTarget(pageIndex, delta, pageCount) : pageIndex + delta;
+      if (target === null || target < 0 || (pageCount > 0 && target >= pageCount)) return;
+      // A pocket focused on the page being left stays mounted as a clipped neighbour, and
+      // its keys would still act on it; focus follows the turn to the new first pocket.
+      if (document.activeElement?.closest('[data-pocket]')) {
+        const first = { page: target, row: 0, column: 0 };
+        focusTarget.current = first;
+        // An armed move's cursor follows focus, so Enter drops where focus is.
+        if (moveSource) setMoveCursor(first);
+      }
+      goToPage(target);
+    },
+    [spread, pageIndex, pageCount, goToPage, moveSource],
   );
 
   const select = useCallback(
@@ -457,17 +520,27 @@ export function BinderView({
   // --- move -------------------------------------------------------------------
   const pickUp = useCallback(
     (at: BinderSlotLocation, slot: BinderSlotView) => {
-      if (!editable || pocketState(slot) === 'empty' || !currentPage) return;
+      // The pocket's own page, which in a spread may be the partner of the URL's page.
+      const sourcePage = windows[windowIndexes.indexOf(at.page)]?.pages[0];
+      if (!editable || pocketState(slot) === 'empty' || !sourcePage) return;
+      // Picking up on the partner page changes the current page, like selecting there does,
+      // so a write that settles later doesn't restore the old page and end the move.
+      if (at.page !== pageIndex) setNavigationEpoch((value) => value + 1);
       setMoveSource({ at, title: pocketTitle(slot, cards) });
       setMoveCursor(at);
       setPanel(null);
       navigate(
-        { ...search, sel: slotIdOf(currentPage.id, slot.row, slot.column), mode: 'move' },
+        {
+          ...search,
+          page: at.page + 1,
+          sel: slotIdOf(sourcePage.id, slot.row, slot.column),
+          mode: 'move',
+        },
         true,
       );
       announce('Card picked up. Use the arrow keys to choose a pocket, then press Enter.');
     },
-    [editable, currentPage, cards, navigate, search, announce],
+    [editable, windows, windowIndexes, cards, navigate, search, announce, pageIndex],
   );
 
   const cancelMove = useCallback(() => {
@@ -505,10 +578,18 @@ export function BinderView({
   const columns = version?.layout.columns ?? 1;
   const rows = version?.layout.rows ?? 1;
 
-  function moveCursorBy(dx: number, dy: number): void {
-    const from = moveCursor ?? { page: pageIndex, row: 0, column: 0 };
-    let { page, row, column } =
-      from.page === pageIndex ? from : { page: pageIndex, row: 0, column: 0 };
+  // Pockets on the open spread (or the current page, in single mode) are the only ones
+  // keys and drops may act on.
+  function isOpenPage(page: number): boolean {
+    return spread ? openSpread.includes(page) : page === pageIndex;
+  }
+
+  // Steps from the pocket that has focus (`from`), not the stored cursor, which a direct
+  // page change can leave behind.
+  function moveCursorBy(dx: number, dy: number, from: BinderSlotLocation): void {
+    let { page, row, column } = isOpenPage(from.page)
+      ? from
+      : { page: pageIndex, row: 0, column: 0 };
     row = Math.max(0, Math.min(rows - 1, row + dy));
     column += dx;
     if (column < 0) {
@@ -546,17 +627,43 @@ export function BinderView({
     if (moveSource) {
       if (delta) {
         event.preventDefault();
-        moveCursorBy(delta[0], delta[1]);
+        moveCursorBy(delta[0], delta[1], at);
       } else if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        drop(moveSource.at, moveCursor ?? at);
+        // Enter drops on the pocket that has focus. The cursor only moves focus along, and
+        // a direct page change leaves it behind, so it is never trusted over focus.
+        if (isOpenPage(at.page)) drop(moveSource.at, at);
       } else if (event.key === 'Escape') {
         event.preventDefault();
         cancelMove();
       }
       return;
     }
-    if (delta && at.page === pageIndex) {
+    if (delta && delta[1] === 0 && spread && isOpenPage(at.page)) {
+      // Past the binding: the last column of a left page continues on the right page's
+      // first column, and back again.
+      const partner =
+        delta[0] > 0 && at.page % 2 === 1 && at.column === columns - 1
+          ? at.page + 1
+          : delta[0] < 0 && at.page > 0 && at.page % 2 === 0 && at.column === 0
+            ? at.page - 1
+            : null;
+      const partnerPage =
+        partner !== null && openSpread.includes(partner)
+          ? windows[windowIndexes.indexOf(partner)]?.pages[0]
+          : undefined;
+      const column = delta[0] > 0 ? 0 : columns - 1;
+      const partnerSlot = partnerPage?.slots.find(
+        (item) => item.row === at.row && item.column === column,
+      );
+      if (partner !== null && partnerPage && partnerSlot) {
+        event.preventDefault();
+        focusTarget.current = { page: partner, row: at.row, column };
+        select({ page: partner, row: at.row, column }, partnerSlot, partnerPage);
+        return;
+      }
+    }
+    if (delta && isOpenPage(at.page)) {
       event.preventDefault();
       const next = {
         page: at.page,
@@ -566,12 +673,20 @@ export function BinderView({
       focusPocket(next, false);
       return;
     }
-    if (event.key.toLowerCase() === 'm' && editable && at.page === pageIndex) {
+    // Keys that change the binder only act on a pocket that is on an open page; a
+    // clipped neighbour that still has focus is not one.
+    const onOpenPage = isOpenPage(at.page);
+    if (event.key.toLowerCase() === 'm' && editable && onOpenPage) {
       event.preventDefault();
       pickUp(at, slot);
       return;
     }
-    if ((event.key === 'Delete' || event.key === 'Backspace') && editable && slot.assignedCardId) {
+    if (
+      (event.key === 'Delete' || event.key === 'Backspace') &&
+      editable &&
+      onOpenPage &&
+      slot.assignedCardId
+    ) {
       event.preventDefault();
       if (versionId)
         void run(
@@ -591,17 +706,17 @@ export function BinderView({
       const inPocket = event.target instanceof Element && event.target.closest('[data-pocket]');
       if (event.key === 'PageDown' || (event.key === 'ArrowRight' && !inPocket)) {
         event.preventDefault();
-        goToPage(pageIndex + 1);
+        turn(1);
       } else if (event.key === 'PageUp' || (event.key === 'ArrowLeft' && !inPocket)) {
         event.preventDefault();
-        goToPage(pageIndex - 1);
+        turn(-1);
       } else if (event.key === 'Escape' && moveSource) {
         cancelMove();
       }
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [panel, searching, goToPage, pageIndex, moveSource, cancelMove]);
+  }, [panel, searching, turn, moveSource, cancelMove]);
 
   // Clicking anywhere outside the pockets, the action bar and open dialogs deselects.
   useEffect(() => {
@@ -1011,7 +1126,7 @@ export function BinderView({
               "where am I" for when the pager is scrolled out of view. */}
           <p className="binder-meta">
             <span className="binder-page-indicator">
-              Page {pageIndex + 1} / {Math.max(pageCount, 1)}
+              {spreadLabel} / {Math.max(pageCount, 1)}
             </span>
             {phone ? null : <> · {metaText}</>}
           </p>
@@ -1334,7 +1449,8 @@ export function BinderView({
             }}
             onPocketKeyDown={onPocketKeyDown}
             onDrop={drop}
-            onFlip={(delta) => goToPage(pageIndex + delta)}
+            onFlip={turn}
+            onSpreadChange={setSpread}
             edgeButtons={phone ? 'overlay' : 'beside'}
             busy={pending}
           />
@@ -1361,6 +1477,7 @@ export function BinderView({
           pageCount={Math.max(pageCount, 1)}
           pending={pending}
           onGo={goToPage}
+          spread={spreadSteps}
         />
       )}
 

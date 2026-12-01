@@ -333,6 +333,94 @@ export function trackGeometry(
 }
 
 // ---------------------------------------------------------------------------
+// Two-page spread. Page 1 sits alone on the right of the open binder (the left side is
+// the inside cover), then pages 2-3, 4-5, and so on.
+// ---------------------------------------------------------------------------
+
+/** Below this pocket width a spread's cards are too small to read, so the track stays
+ * on a single page instead. */
+export const SPREAD_MIN_POCKET = 108;
+
+/** Gap between the two pages of a spread, where the binding runs. */
+const SPREAD_BINDING = 8;
+
+export function spreadOf(index: number): number {
+  return index <= 0 ? 0 : Math.ceil(index / 2);
+}
+
+export function spreadPages(spread: number, pageCount: number): number[] {
+  const pages = spread <= 0 ? [0] : [2 * spread - 1, 2 * spread];
+  return pages.filter((index) => index < pageCount);
+}
+
+/** First page of the spread a turn of `delta` spreads from `index` lands on, or null at
+ * either end of the binder. */
+export function spreadTurnTarget(index: number, delta: number, pageCount: number): number | null {
+  const spread = spreadOf(index) + delta;
+  if (spread < 0) return null;
+  return spreadPages(spread, pageCount)[0] ?? null;
+}
+
+export interface SpreadGeometry extends TrackGeometry {
+  /** Gap between the two pages, where the binding runs. */
+  binding: number;
+  /** Distance between the left edges of two neighbouring spreads. */
+  spreadStride: number;
+  /** Left edge of a page in the track: page 1 takes the right slot of the first spread,
+   * after that odd indexes are left pages and even indexes right pages. */
+  pageLeft: (index: number) => number;
+}
+
+export function spreadGeometry(
+  availableWidth: number,
+  columns: number,
+  requestedPeek: PeekColumns,
+  maxPocket = 168,
+): SpreadGeometry {
+  // A page can't show more neighbouring columns than it has.
+  const peek = Math.min(requestedPeek, columns);
+  const gap = 10;
+  const pad = 14;
+  const spine = peek ? 28 : 0;
+  const binding = SPREAD_BINDING;
+  // Two pages and a peek slice each side share the width, so the pocket size is the
+  // same on every spread, including the first and last.
+  const pocketWidth = Math.max(
+    40,
+    Math.min(
+      maxPocket,
+      Math.floor(
+        (availableWidth -
+          2 * ((columns - 1) * gap + 2 * pad) -
+          binding -
+          (peek ? 2 * (spine + pad) + 2 * peek * gap : 0)) /
+          (2 * columns + 2 * peek),
+      ),
+    ),
+  );
+  const pageWidth = columns * pocketWidth + (columns - 1) * gap + 2 * pad;
+  const peekWidth = peek ? Math.round(spine + pad + peek * (pocketWidth + gap)) : 0;
+  const spreadStride = 2 * pageWidth + binding + spine;
+  return {
+    pocketWidth,
+    gap,
+    pad,
+    spine,
+    pageWidth,
+    stride: pageWidth + spine,
+    offset: peekWidth,
+    offsetRight: peekWidth,
+    viewportWidth: 2 * pageWidth + binding + 2 * peekWidth,
+    binding,
+    spreadStride,
+    pageLeft: (index) => {
+      const base = spreadOf(index) * spreadStride;
+      return index % 2 === 1 ? base : base + pageWidth + binding;
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Conflicts: what changed between the page we had and the page the server now has.
 // ---------------------------------------------------------------------------
 

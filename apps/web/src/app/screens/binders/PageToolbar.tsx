@@ -25,19 +25,26 @@ export function PageStepper({
   pageCount,
   pending,
   onGo,
+  spread,
 }: {
   pageIndex: number;
   pageCount: number;
   pending: boolean;
   onGo: (pageIndex: number) => void;
+  /** Where each step lands while both sides of the binder are showing: the first page of
+   * the previous, next and last spread, or null where there is none. */
+  spread?: { prev: number | null; next: number | null; last: number };
 }): ReactElement {
+  const prevTarget = spread ? spread.prev : pageIndex > 0 ? pageIndex - 1 : null;
+  const nextTarget = spread ? spread.next : pageIndex + 1 < pageCount ? pageIndex + 1 : null;
+  const lastTarget = spread ? spread.last : pageCount - 1;
   return (
     <nav className="binder-pager page-stepper" aria-label="Binder pages">
       <button
         type="button"
         className="button-icon"
         aria-label="First page"
-        disabled={pending || pageIndex === 0}
+        disabled={pending || prevTarget === null}
         onClick={() => onGo(0)}
       >
         <Icon name="chevron-left" />
@@ -47,8 +54,8 @@ export function PageStepper({
         type="button"
         className="button-icon"
         aria-label="Previous page"
-        disabled={pending || pageIndex === 0}
-        onClick={() => onGo(pageIndex - 1)}
+        disabled={pending || prevTarget === null}
+        onClick={() => prevTarget !== null && onGo(prevTarget)}
       >
         <Icon name="chevron-left" />
       </button>
@@ -57,8 +64,8 @@ export function PageStepper({
         type="button"
         className="button-icon"
         aria-label="Next page"
-        disabled={pending || pageIndex + 1 >= pageCount}
-        onClick={() => onGo(pageIndex + 1)}
+        disabled={pending || nextTarget === null}
+        onClick={() => nextTarget !== null && onGo(nextTarget)}
       >
         <Icon name="chevron-right" />
       </button>
@@ -66,8 +73,8 @@ export function PageStepper({
         type="button"
         className="button-icon"
         aria-label="Last page"
-        disabled={pending || pageIndex + 1 >= pageCount}
-        onClick={() => onGo(pageCount - 1)}
+        disabled={pending || nextTarget === null}
+        onClick={() => onGo(lastTarget)}
       >
         <Icon name="chevron-right" />
         <Icon name="chevron-right" />
