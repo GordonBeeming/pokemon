@@ -31,6 +31,7 @@ const EDGE_FLIP_DELAY_MS = 700;
 const TOUCH_PICKUP_DELAY_MS = 350;
 const MOUSE_DRAG_THRESHOLD_PX = 6;
 const SWIPE_THRESHOLD_PX = 50;
+const SWALLOW_CLICK_MS = 400;
 // Room each side-of-the-page turn button takes on desktop: its 44px target plus the
 // gap to the page. The track is sized from what's left, so this must match the
 // `.page-edge-beside` rules in binders.css.
@@ -188,6 +189,15 @@ export function PageTrack(props: PageTrackProps): ReactElement {
     return () => observer.disconnect();
   });
 
+  // The click a mouse sends after a drag or swipe is swallowed. A touch that moved sends
+  // none, so the flag also expires on its own rather than eating the next real tap.
+  function swallowNextClick(): void {
+    suppressClick.current = true;
+    setTimeout(() => {
+      suppressClick.current = false;
+    }, SWALLOW_CLICK_MS);
+  }
+
   function clearFlip(): void {
     if (flip.current) clearTimeout(flip.current.timer);
     flip.current = null;
@@ -258,7 +268,7 @@ export function PageTrack(props: PageTrackProps): ReactElement {
       const state = drag.current;
       if (!state || event.pointerId !== state.pointerId) return;
       if (state.started) {
-        suppressClick.current = true;
+        swallowNextClick();
         const target = hitTest(event.clientX, event.clientY);
         if (target && !sameLocation(state.source, target))
           latest.current.onDrop(state.source, target);
@@ -324,7 +334,7 @@ export function PageTrack(props: PageTrackProps): ReactElement {
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
     if (Math.abs(dx) > SWIPE_THRESHOLD_PX && Math.abs(dx) > Math.abs(dy) * 1.5) {
-      suppressClick.current = true;
+      swallowNextClick();
       props.onFlip(dx < 0 ? 1 : -1);
     }
   }

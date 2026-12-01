@@ -294,6 +294,8 @@ an action at the end */
   border-radius: var(--radius-pill);
 }
 .binder-scope .binder-pager .button-icon {
+  /* Never shrink below the 44px touch target when the pager is crowded. */
+  flex: none;
   background: transparent;
   border-color: transparent;
   border-radius: 50%;
@@ -302,6 +304,9 @@ an action at the end */
   background: var(--paper);
 }
 .binder-scope .binder-pager .page-jump button {
+  /* Flex shrinking at tablet widths squeezed Go under a 44px touch target. */
+  flex: none;
+  min-width: 2.75rem;
   border-radius: var(--radius-pill);
 }
 .page-stepper .page-jump {
