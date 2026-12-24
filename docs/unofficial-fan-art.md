@@ -1,6 +1,6 @@
 # Adding unofficial fan-art cards
 
-Create these through the authenticated custom-card API. They start private to the signed-in account; follow [Make the cards global](#make-the-cards-global) when they should be available to every account. Catalogue syncs leave custom cards alone.
+Create these through the authenticated custom-card API. They start private to the signed-in account. Follow [Make the cards global](#make-the-cards-global) for every fan-art card so each account can add its own copies. Catalogue syncs leave custom cards alone.
 
 The unofficial marking is stored in the card name, set ID, set name, and rarity. There is no separate fan-art flag or badge. Keep the words `Unofficial fan art` in the name so the distinction survives card pickers, search, and detail views.
 
@@ -8,7 +8,7 @@ The unofficial marking is stored in the card name, set ID, set name, and rarity.
 
 1. Compare the physical card's artwork, name, collector number, and printed credit with the source image. Confirm that it is unofficial before labelling it. A matching name alone is insufficient.
 2. Search the catalogue for the species and collector number, including existing custom cards. Reuse a matching entry rather than creating a duplicate: `POST /api/catalogue/custom` generates a new ID every time.
-3. Find an image of the exact design, or ask for a separate photograph. Record the listing and image URLs. Do not regenerate the artwork or substitute an official printing. If cropping or another substitute is needed, agree that with Gordon first.
+3. Look online for a clear image of the exact design and record the listing and image URLs. If none is available, ask for a separate photograph or get Gordon's approval to crop the supplied photo. Do not regenerate the artwork or substitute an official printing.
 4. Prepare high- and low-resolution WebP files. The upload endpoint requires complete WebP files, at most 15 MiB each. These commands preserve the source photograph, with a smaller copy for the gallery:
 
 ```sh

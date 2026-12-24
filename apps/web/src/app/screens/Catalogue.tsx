@@ -9,6 +9,7 @@ import {
 } from '@pokedex/shared';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { useCatalogueSearch } from '../api/queries/catalogue';
 import { useIllustrators, useSetIllustratorFavorite } from '../api/queries/illustrators';
 import { useSetTrainerFavorite, useTrainers } from '../api/queries/trainers';
@@ -55,6 +56,7 @@ export function Catalogue({ search }: { search: CatalogueSearch }): ReactElement
   // Phones open straight to the cards; search, filters and the copy/bulk tools sit
   // behind one summary pill until it's tapped.
   const [phoneControlsOpen, setPhoneControlsOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [rareAction, setRareAction] = useState<'bulk-add' | null>(null);
   const discover = useDiscoverSpecies();
   const galleryRef = useRef<HTMLDivElement>(null);
@@ -121,6 +123,17 @@ export function Catalogue({ search }: { search: CatalogueSearch }): ReactElement
     artistGallery ||
     trainerGallery;
   const contextSetName = search.set.length === 1 ? cards[0]?.setName : undefined;
+
+  function togglePhoneControls(): void {
+    if (phoneControlsOpen) {
+      setPhoneControlsOpen(false);
+      return;
+    }
+
+    // iOS Safari needs focus during the tap to open its software keyboard.
+    flushSync(() => setPhoneControlsOpen(true));
+    searchInputRef.current?.focus();
+  }
 
   function openCard(cardId: string): void {
     updateSearch({ card: cardId }, false);
@@ -437,7 +450,7 @@ export function Catalogue({ search }: { search: CatalogueSearch }): ReactElement
           count={total}
           expanded={phoneControlsOpen}
           controlsId="catalogue-controls"
-          onToggle={() => setPhoneControlsOpen((open) => !open)}
+          onToggle={togglePhoneControls}
         />
       ) : null}
       {isDesktop || phoneControlsOpen ? (
@@ -456,6 +469,7 @@ export function Catalogue({ search }: { search: CatalogueSearch }): ReactElement
             <label className="catalogue-search-field">
               Search
               <input
+                ref={searchInputRef}
                 value={queryDraft}
                 maxLength={200}
                 placeholder="Name, set, number or artist"

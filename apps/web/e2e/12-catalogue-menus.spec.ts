@@ -1,4 +1,5 @@
 import { expect, test } from './support/fixtures';
+import { expectLayoutSound } from './support/layout';
 import { ensureCatalogueControlsOpen } from './support/nav';
 
 test('the catalogue opens on its bar and cards, with copy and bulk tools behind two triggers', async ({
@@ -90,3 +91,52 @@ test('a card number box narrows a name search to one printing', async ({ page })
   await ensureCatalogueControlsOpen(page);
   await expect(page.getByLabel('Card no.')).toHaveValue(target.number);
 });
+
+for (const { width, height, collapsed } of [
+  { width: 390, height: 844, collapsed: true },
+  { width: 667, height: 375, collapsed: true },
+  { width: 768, height: 1024, collapsed: false },
+  { width: 1024, height: 768, collapsed: false },
+  { width: 1440, height: 1000, collapsed: false },
+]) {
+  test(`catalogue search is ready to type at ${width}x${height}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/catalogue');
+
+    const summary = page.locator('.catalogue-summary-pill');
+    const search = page.getByRole('textbox', { name: 'Search', exact: true });
+    if (collapsed) {
+      await expect(summary).toHaveAttribute('aria-expanded', 'false');
+      await expect(search).toBeHidden();
+      if (testInfo.project.use.hasTouch) await summary.tap();
+      else await summary.click();
+      await expect(search).toBeFocused();
+    } else {
+      await expect(search).toBeVisible();
+      await expect(search).not.toBeFocused();
+      await search.click();
+    }
+
+    await expect(search).toBeInViewport();
+    await page.keyboard.type('squirtle');
+    await expect(search).toHaveValue('squirtle');
+    const submit = page.getByRole('button', { name: 'Search', exact: true });
+    await submit.scrollIntoViewIfNeeded();
+    await expect(submit).toBeInViewport();
+    await submit.click();
+    await expect(page).toHaveURL(/[?&]q=squirtle(?:&|$)/u);
+    await expectLayoutSound(page, 'The expanded catalogue search');
+
+    if (collapsed) {
+      await page.getByRole('button', { name: /^Show [\d,]+$/u }).click();
+      await expect(summary).toHaveAttribute('aria-expanded', 'false');
+      await expect(search).toBeHidden();
+      const focusedDuringClick = await summary.evaluate((pill: HTMLElement) => {
+        pill.click();
+        return document.activeElement?.matches('.catalogue-search-field input');
+      });
+      expect(focusedDuringClick).toBe(true);
+      await expect(search).toHaveValue('squirtle');
+    }
+  });
+}
