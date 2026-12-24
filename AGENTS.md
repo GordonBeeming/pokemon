@@ -20,7 +20,8 @@ global rules, including secret handling and commit signing, still apply.
 Publish every fan-art card in the shared catalogue using the
 [unofficial fan-art runbook](docs/unofficial-fan-art.md). Look for a clear image
 of the exact printing online first. If none is available, use the supplied
-photo with Gordon's approval to crop it. Gordon runs the publication SQL.
+photo with Gordon's approval to crop it, or ask for a separate photo. Gordon
+runs the publication SQL.
 Each account can add its own copy or place it in a binder.
 
 ## Responsive usability checks
