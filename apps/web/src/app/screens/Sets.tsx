@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { Button, Disclosure, DisclosurePanel, Heading } from 'react-aria-components';
 import { useSession } from '../api/queries/session';
 import { useSetCodes, useSets, useSetSetFavorite } from '../api/queries/sets';
+import { artImageSrc } from '../cards/art-url';
 import { RARITY_VISUALS, rarityToneColour } from '../cards/rarity-visuals';
 import {
   catalogueSearch,
@@ -185,7 +186,7 @@ export function Sets({ search }: { search: SetsSearch }): ReactElement {
               const owned = facet?.owned ?? 0;
               const clash = clashedIds.has(set.setId);
               const favorite = facet?.favorite === true;
-              const preview = facet?.representative?.imageLowUrl ?? null;
+              const preview = artImageSrc(facet?.representative?.imageLowUrl ?? null);
               return (
                 <li
                   key={`${set.setId}:${set.language}`}

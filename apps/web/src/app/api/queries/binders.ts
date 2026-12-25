@@ -347,11 +347,15 @@ export function useInactiveTargets() {
 }
 
 export function resolveCards(cardIds: readonly string[], signal?: AbortSignal) {
-  return apiFetch('/api/catalogue/cards/resolve?includePokemonNumber=true', resolveEnvelopeSchema, {
-    method: 'POST',
-    body: { cardIds },
-    signal,
-  }).then((body) => body.cards);
+  return apiFetch(
+    '/api/catalogue/cards/resolve?includePokemonNumber=true&includeArtRevision=true',
+    resolveEnvelopeSchema,
+    {
+      method: 'POST',
+      body: { cardIds },
+      signal,
+    },
+  ).then((body) => body.cards);
 }
 
 /** Resolves card ids to display data, one query per id group so each page's cards

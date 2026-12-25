@@ -101,6 +101,7 @@ export interface CatalogueFilters {
   pokedexNumber?: number;
   cursor?: string | null;
   includePokemonNumber?: boolean;
+  includeArtRevision?: boolean;
   frameTypes?: FrameType[];
   region?: Region;
   rarityKeys?: RarityKey[];
@@ -945,10 +946,14 @@ function artUrl(
   variant: 'high' | 'low',
   key: string | null,
   sourceProvider: string | null,
+  includeArtRevision = false,
 ): string | null {
-  return key || sourceProvider === 'tcgdex'
-    ? `/api/art/${encodeURIComponent(cardId)}/${variant}`
-    : null;
+  const path = `/api/art/${encodeURIComponent(cardId)}/${variant}`;
+  if (includeArtRevision && key && sourceProvider === 'fan-art') {
+    const revision = key.slice(key.lastIndexOf('/') + 1);
+    return `${path}?v=${encodeURIComponent(revision)}`;
+  }
+  return key || sourceProvider === 'tcgdex' ? path : null;
 }
 
 export interface NationalPokedexCoverage {
@@ -1215,7 +1220,7 @@ function frameFields(row: CardRow): FrameFields {
   };
 }
 
-function brief(row: CardRow): CatalogueBrief {
+function brief(row: CardRow, includeArtRevision: boolean): CatalogueBrief {
   return {
     id: cardIdSchema.parse(row.id),
     name: row.name,
@@ -1224,7 +1229,7 @@ function brief(row: CardRow): CatalogueBrief {
     setId: row.set_id,
     setName: row.set_name,
     number: row.number,
-    imageLowUrl: artUrl(row.id, 'low', row.low_key, row.source_provider),
+    imageLowUrl: artUrl(row.id, 'low', row.low_key, row.source_provider, includeArtRevision),
   };
 }
 
@@ -1279,7 +1284,11 @@ function pokemonNumber(row: CardRow): number | null {
     : null;
 }
 
-function detail(row: CardRow, includePokemonNumber = false): CatalogueDetailView {
+function detail(
+  row: CardRow,
+  includePokemonNumber = false,
+  includeArtRevision = false,
+): CatalogueDetailView {
   const source =
     row.source_provider && row.source_id && row.source_updated_at !== null
       ? {
@@ -1292,14 +1301,14 @@ function detail(row: CardRow, includePokemonNumber = false): CatalogueDetailView
         : null;
   if (!source) throw new Error('card_provenance_missing');
   return {
-    ...brief(row),
+    ...brief(row, includeArtRevision),
     ...(includePokemonNumber ? { pokedexNumber: pokemonNumber(row) } : {}),
     supertype: row.supertype,
     subtype: row.subtype,
     species: row.species,
     rarity: row.rarity,
     artist: row.artist,
-    imageHighUrl: artUrl(row.id, 'high', row.high_key, row.source_provider),
+    imageHighUrl: artUrl(row.id, 'high', row.high_key, row.source_provider, includeArtRevision),
     source,
     notes: row.notes,
     collection: collection(row),
@@ -1308,11 +1317,15 @@ function detail(row: CardRow, includePokemonNumber = false): CatalogueDetailView
   };
 }
 
-function view(row: CardRow, includePokemonNumber = false): CatalogueCardView {
+function view(
+  row: CardRow,
+  includePokemonNumber = false,
+  includeArtRevision = false,
+): CatalogueCardView {
   return {
-    ...brief(row),
+    ...brief(row, includeArtRevision),
     ...(includePokemonNumber ? { pokedexNumber: pokemonNumber(row) } : {}),
-    imageHighUrl: artUrl(row.id, 'high', row.high_key, row.source_provider),
+    imageHighUrl: artUrl(row.id, 'high', row.high_key, row.source_provider, includeArtRevision),
     collection: collection(row),
     price: cardPrice(row),
     ...frameFields(row),
@@ -1349,6 +1362,7 @@ export async function resolveCatalogueCards(
   ownerId: string,
   cardIds: string[],
   includePokemonNumber = false,
+  includeArtRevision = false,
 ): Promise<CatalogueCardView[]> {
   if (cardIds.length === 0) return [];
   if (cardIds.length > 200 || new Set(cardIds).size !== cardIds.length)
@@ -1363,7 +1377,7 @@ export async function resolveCatalogueCards(
     )
     .bind(ownerId, JSON.stringify(cardIds))
     .all<CardRow>();
-  return result.results.map((row) => view(row, includePokemonNumber));
+  return result.results.map((row) => view(row, includePokemonNumber, includeArtRevision));
 }
 
 const ALL_FRAME_TYPE_RAW_NAMES = Object.values(FRAME_TYPE_RAW_NAMES).flat();
@@ -1652,7 +1666,7 @@ export async function searchCards(
   const last = page.at(-1);
   return {
     total,
-    cards: page.map((row) => view(row, filters.includePokemonNumber)),
+    cards: page.map((row) => view(row, filters.includePokemonNumber, filters.includeArtRevision)),
     cursor:
       result.results.length > filters.limit && last
         ? encodeCatalogueCursor(last, filterKey, total)
@@ -1665,6 +1679,7 @@ export async function getCardDetail(
   ownerId: string,
   cardId: string,
   includePokemonNumber = false,
+  includeArtRevision = false,
 ): Promise<CatalogueDetailView | null> {
   // A custom card belongs to whoever made it; a guessed or previously-seen id
   // for another user's custom card must 404 like it never existed, not leak
@@ -1673,7 +1688,7 @@ export async function getCardDetail(
     .prepare(`${cardSelect} WHERE c.id = ?2 AND (c.owner_id IS NULL OR c.owner_id = ?1)`)
     .bind(ownerId, cardId)
     .first<CardRow>();
-  return row ? detail(row, includePokemonNumber) : null;
+  return row ? detail(row, includePokemonNumber, includeArtRevision) : null;
 }
 
 export interface SetFacet {

@@ -33,6 +33,18 @@ function frameEl(): HTMLElement | null {
 }
 
 describe('CardFrame', () => {
+  it('revalidates custom artwork without a revision and preserves explicit revisions', async () => {
+    const imageUrl = '/api/art/custom_pikachu/low';
+    await step(() => root.render(<CardFrame card={{ ...pikachu, imageUrl }} state="owned" />));
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(`${imageUrl}?v=current`);
+    await step(() =>
+      root.render(
+        <CardFrame card={{ ...pikachu, imageUrl: `${imageUrl}?v=latest.jpg` }} state="owned" />,
+      ),
+    );
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(`${imageUrl}?v=latest.jpg`);
+  });
+
   it('shows the market estimate bottom right, and nothing without one', async () => {
     await step(() =>
       root.render(<CardFrame card={{ ...pikachu, priceAud: 12.4 }} state="owned" />),

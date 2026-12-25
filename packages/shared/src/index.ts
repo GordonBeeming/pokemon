@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 export const GALLERY_PAGE_SIZE = 48;
+export const FAN_ART_IMAGE_MAX_BYTES = 750 * 1024;
 export * from './binder-search';
 export * from './binder-activity';
 export * from './wanted';
@@ -74,7 +75,9 @@ const cardFields = {
   imageLowUrl: z.lazy(() => artUrlSchema),
 };
 
-export const sameOriginArtPathSchema = z.string().regex(/^\/api\/art\/[^/?#\s]+\/(?:high|low)$/u);
+export const sameOriginArtPathSchema = z
+  .string()
+  .regex(/^\/api\/art\/[^/?#\s]+\/(?:high|low)(?:\?v=[a-zA-Z0-9._%-]{1,150})?$/u);
 export const absoluteArtUrlSchema = z
   .string()
   .url()

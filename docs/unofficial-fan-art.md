@@ -177,6 +177,13 @@ The SQL's final query should return exactly two rows with `owner_id = NULL`, `is
 
 For future additions, prepare a separate reviewed SQL file matching the new cards' returned IDs and verified metadata. Create the active `fan-art` source before clearing ownership. Do not bulk-publish by species, an ID prefix, or the unofficial set name alone. Gordon runs the new file in the D1 console following the environment order above. The final query must show every expected ID with no owner, an active `fan-art` source, and both artwork checksums. Before reporting publication complete, search for each new card from a second account and open its details to verify its name, unofficial label, and artwork.
 
+## Replace artwork on a published card
+
+Sign in as an admin and open the fan-art card's details in the catalogue.
+Open **Replace artwork**, choose a JPG, PNG or WebP image of the same card,
+then select **Save artwork**. The portal updates both image sizes for the
+shared card. Refresh the card details to verify the new artwork.
+
 ## Cards added on 14 November 2026
 
 Both cards were added to the production catalogue, then published globally with the reviewed SQL after Gordon authorised publication. Production verification found two active accounts and two visible fan-art cards for each account, with both artwork sizes intact. Owned quantities and binder assignments were left unchanged. The temporary artwork uploader credential was revoked before publication.
