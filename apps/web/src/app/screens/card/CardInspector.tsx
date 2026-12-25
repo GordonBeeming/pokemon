@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState, type ReactElement } from 'rea
 import { useCardBinderMatches } from '../../api/queries/card';
 import { useCardDetail } from '../../api/queries/catalogue';
 import { useIncrementCollection, usePatchCollectionNotes } from '../../api/queries/collection';
+import { useSession } from '../../api/queries/session';
 import { useSetNationalRepresentative } from '../../api/queries/pokedex';
 import { CardFrame } from '../../cards/CardFrame';
 import { RARITY_VISUALS } from '../../cards/rarity-visuals';
@@ -19,6 +20,7 @@ import { Icon } from '../../ui/icons';
 import { CardFrameSkeleton } from '../../ui/Skeleton';
 import { useToast } from '../../ui/Toast';
 import { BinderRow } from './BinderRow';
+import { FanArtReplacement } from './FanArtReplacement';
 import { WantedControl } from './WantedControl';
 import { WhereFromDialog } from './WhereFromDialog';
 import './card-inspector.css';
@@ -67,6 +69,7 @@ export function CardInspector({
   onDirtyChange,
 }: CardInspectorProps): ReactElement {
   const showPrices = useShowPrices();
+  const session = useSession();
   const detail = useCardDetail(cardId);
   const binderMatches = useCardBinderMatches(cardId);
   const increment = useIncrementCollection(cardId);
@@ -217,6 +220,9 @@ export function CardInspector({
           <span className={quantity > 0 ? 'state-chip state-chip-owned' : 'state-chip'}>
             {quantity > 0 ? `Owned ×${quantity}` : 'Not owned'}
           </span>
+          {session.data?.role === 'admin' && card.source.provider === 'fan-art' ? (
+            <FanArtReplacement key={card.id} cardId={card.id} />
+          ) : null}
           {/* "~" carries "estimate" on screen; the words stay in the hover title. */}
           {showPrices ? (
             <p title={card.price.amountAud === null ? 'No market price yet' : 'Market estimate'}>

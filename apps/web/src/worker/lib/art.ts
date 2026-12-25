@@ -1,4 +1,5 @@
 import { createHash, type Hash } from 'node:crypto';
+import { FAN_ART_IMAGE_MAX_BYTES } from '@pokedex/shared';
 import { nowSeconds } from './db';
 import { officialPokemonArtUrl, tcgdexArtImageBase, tcgplayerProductId } from './tcgdex-art-image';
 import { ApplicationError, describeError, logWarn } from './log';
@@ -254,9 +255,12 @@ export async function cleanupArtOrphans(
 ): Promise<number> {
   const rows = await db
     .prepare(
-      'SELECT object_key FROM art_orphans o WHERE o.created_at <= ?1 AND NOT EXISTS (SELECT 1 FROM art_manifest m WHERE m.object_key = o.object_key) ORDER BY o.created_at LIMIT ?2',
+      `SELECT object_key FROM art_orphans o WHERE o.created_at <= ?1
+         AND (o.reason <> 'fan_art_staged' OR o.created_at <= ?3)
+         AND NOT EXISTS (SELECT 1 FROM art_manifest m WHERE m.object_key = o.object_key)
+       ORDER BY o.created_at LIMIT ?2`,
     )
-    .bind(cutoff, limit)
+    .bind(cutoff, limit, nowSeconds() - ORPHAN_GRACE_SECONDS)
     .all<{ object_key: string }>();
   let deleted = 0;
   for (const row of rows.results) {
@@ -559,6 +563,146 @@ export async function uploadArt(
   }
 }
 
+// The source row is the publication marker used by backup and restore.
+const sharedFanArt = `
+  SELECT 1 FROM catalogue_cards card
+  JOIN card_sources source ON source.card_id = card.id
+    AND source.provider = 'fan-art' AND source.active = 1
+    AND source.source_id = card.id AND source.language = card.language
+  WHERE card.id = ?1 AND card.owner_id IS NULL AND card.is_custom = 1 AND card.is_active = 1
+`;
+
+export async function replaceSharedFanArt(
+  db: D1Database,
+  art: R2Bucket,
+  cardId: string,
+  actorId: string,
+  images: Record<ArtVariant, Uint8Array<ArrayBuffer>>,
+): Promise<{ changed: boolean }> {
+  const previous = await db
+    .prepare(
+      `SELECT variants.column1 AS variant, manifest.version, manifest.object_key, manifest.sha256
+       FROM (VALUES ('high'), ('low')) variants
+       LEFT JOIN art_manifest manifest
+         ON manifest.variant = variants.column1 AND manifest.card_id = ?1
+       WHERE EXISTS (${sharedFanArt})`,
+    )
+    .bind(cardId)
+    .all<{
+      variant: ArtVariant;
+      version: number | null;
+      object_key: string | null;
+      sha256: string | null;
+    }>();
+  if (previous.results.length !== 2) throw new ApplicationError('fan_art_not_found', 404);
+
+  const replacements = await Promise.all(
+    previous.results.map(async (row) => {
+      const bytes = images[row.variant];
+      if (bytes.byteLength > FAN_ART_IMAGE_MAX_BYTES)
+        throw new ApplicationError('art_upload_size_invalid', 413);
+      if (!isJpeg(bytes) || bytes.at(-2) !== 0xff || bytes.at(-1) !== 0xd9)
+        throw new ApplicationError('invalid_art_image', 400);
+      const checksum = await sha256(bytes);
+      // A staged upload must never reuse a key that an earlier cleanup can delete.
+      const objectKey = tcgplayerArtObjectKey(cardId, row.variant, checksum).replace(
+        /\.jpg$/u,
+        `-${crypto.randomUUID()}.jpg`,
+      );
+      return { ...row, bytes, checksum, objectKey };
+    }),
+  );
+  if (replacements.every((row) => row.sha256 === row.checksum)) {
+    const existing = await Promise.all(
+      replacements.map((row) =>
+        row.object_key ? art.head(row.object_key) : Promise.resolve(null),
+      ),
+    );
+    if (existing.every(Boolean)) return { changed: false };
+  }
+
+  const staged = replacements.map(({ bytes, ...row }) => ({ ...row, size: bytes.byteLength }));
+  const encoded = JSON.stringify(staged);
+  const now = nowSeconds();
+  // Register the objects first so the existing orphan sweep can recover an interrupted upload.
+  await db.batch(
+    staged.map((row) =>
+      db
+        .prepare('INSERT INTO art_orphans (object_key, reason, created_at) VALUES (?1, ?2, ?3)')
+        .bind(row.objectKey, 'fan_art_staged', now),
+    ),
+  );
+  await Promise.all(
+    replacements.map((row) =>
+      art.put(row.objectKey, row.bytes, {
+        httpMetadata: { contentType: 'image/jpeg' },
+        sha256: row.checksum,
+      }),
+    ),
+  );
+
+  const [manifest] = await db.batch([
+    db
+      .prepare(
+        `WITH incoming AS MATERIALIZED (SELECT value FROM json_each(?2)),
+       eligible AS MATERIALIZED (
+         SELECT 1 WHERE EXISTS (${sharedFanArt}) AND NOT EXISTS (
+           SELECT 1 FROM incoming candidate
+           LEFT JOIN art_manifest current ON current.card_id = ?1
+             AND current.variant = json_extract(candidate.value, '$.variant')
+           WHERE current.version IS NOT json_extract(candidate.value, '$.version')
+         )
+       )
+       INSERT INTO art_manifest (card_id, variant, object_key, sha256, bytes, version, updated_at)
+       SELECT ?1, json_extract(value, '$.variant'), json_extract(value, '$.objectKey'),
+         json_extract(value, '$.checksum'), json_extract(value, '$.size'),
+         COALESCE(json_extract(value, '$.version'), 0) + 1, ?3
+       FROM incoming, eligible WHERE 1
+       ON CONFLICT(card_id, variant) DO UPDATE SET object_key = excluded.object_key,
+         sha256 = excluded.sha256, bytes = excluded.bytes, version = excluded.version,
+         updated_at = excluded.updated_at`,
+      )
+      .bind(cardId, encoded, now),
+    db
+      .prepare(
+        `UPDATE card_sources SET checksum = (
+         SELECT sha256 FROM art_manifest WHERE card_id = ?1 AND variant = 'high'
+       ), source_updated_at = ?2
+       WHERE card_id = ?1 AND source_id = ?1 AND provider = 'fan-art' AND active = 1
+         AND language = (SELECT language FROM catalogue_cards WHERE id = ?1) AND changes() = 2`,
+      )
+      .bind(cardId, now),
+    db
+      .prepare(
+        `INSERT INTO audit (actor, action, target, created_at)
+         SELECT ?1, 'catalogue.fan_art.replace', ?2, ?3 WHERE changes() = 1`,
+      )
+      .bind(actorId, cardId, now),
+    db
+      .prepare(
+        `DELETE FROM art_orphans WHERE object_key IN (
+         SELECT json_extract(value, '$.objectKey') FROM json_each(?2)
+       ) AND EXISTS (
+         SELECT 1 FROM art_manifest WHERE card_id = ?1 AND object_key = art_orphans.object_key
+       )`,
+      )
+      .bind(cardId, encoded),
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO art_orphans (object_key, reason, created_at)
+       SELECT json_extract(value, '$.object_key'), 'manifest_superseded', ?2 FROM json_each(?1)
+       WHERE json_extract(value, '$.object_key') IS NOT NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM art_manifest WHERE object_key = json_extract(value, '$.object_key')
+         )`,
+      )
+      .bind(encoded, now),
+  ]);
+  if (!manifest || manifest.meta.changes < 2)
+    throw new ApplicationError('art_upload_version_conflict', 409);
+  return { changed: true };
+}
+
 function validRangeHeader(value: string | null): boolean {
   return value === null || /^bytes=(?:\d+-\d*|-\d+)$/u.test(value);
 }
@@ -594,12 +738,15 @@ export async function getArtResponse(
 ): Promise<Response | null> {
   if (!(await artVisibleTo(db, ownerId, cardId))) return null;
   let manifest = await db
-    .prepare('SELECT object_key FROM art_manifest WHERE card_id = ?1 AND variant = ?2')
+    .prepare(
+      `SELECT object_key, EXISTS (${sharedFanArt}) AS fan_art
+       FROM art_manifest WHERE card_id = ?1 AND variant = ?2`,
+    )
     .bind(cardId, variant)
-    .first<{ object_key: string }>();
+    .first<{ object_key: string; fan_art: number }>();
   if (!manifest) {
     const cached = await cacheTcgdexArt(db, art, cardId, variant);
-    if (cached) manifest = { object_key: cached };
+    if (cached) manifest = { object_key: cached, fan_art: 0 };
   }
   if (!manifest) return null;
   const rangeHeader = request.headers.get('range');
@@ -610,8 +757,24 @@ export async function getArtResponse(
   const headers = new Headers();
   object.writeHttpMetadata(headers);
   headers.set('etag', object.httpEtag);
-  headers.set('cache-control', 'private, max-age=31536000, immutable');
+  const revision = new URL(request.url).searchParams.get('v');
+  const versioned =
+    revision === manifest.object_key.slice(manifest.object_key.lastIndexOf('/') + 1);
+  const revalidate = revision === 'current' || (manifest.fan_art && !versioned);
+  headers.set(
+    'cache-control',
+    revalidate ? 'private, no-cache' : 'private, max-age=31536000, immutable',
+  );
   headers.set('accept-ranges', 'bytes');
+  const validators = request.headers.get('if-none-match')?.split(',') ?? [];
+  const etagMatches = validators.some((value) => {
+    const validator = value.trim().replace(/^W\//u, '');
+    return validator === '*' || validator === object.httpEtag;
+  });
+  if (revalidate && !rangeHeader && etagMatches) {
+    await object.body.cancel();
+    return new Response(null, { status: 304, headers });
+  }
   if (object.range) {
     const range = normalizedRange(object.range, object.size);
     headers.set(

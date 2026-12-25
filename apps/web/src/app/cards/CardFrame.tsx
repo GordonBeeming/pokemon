@@ -9,6 +9,7 @@ import {
   regionForDex,
 } from '@pokedex/shared';
 import { useState, type CSSProperties, type ReactElement } from 'react';
+import { artImageSrc } from './art-url';
 import { bestTextColor, contrastWithDark, contrastWithWhite, mix } from './color';
 import { useShowPrices } from './PriceVisibility';
 import { RARITY_VISUALS, rarityToneColour } from './rarity-visuals';
@@ -99,8 +100,8 @@ export function CardFrame({
   // provider has a scan (brand-new sets often don't yet), so a failed load falls
   // back to the named placeholder instead of the browser's broken-image icon.
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const imageUrl =
-    variant === 'card' && card.imageUrl && card.imageUrl !== failedUrl ? card.imageUrl : null;
+  const source = artImageSrc(card.imageUrl);
+  const imageUrl = variant === 'card' && source && source !== failedUrl ? source : null;
   // Scans aren't all exactly 245:337. The art box keeps that shape so every frame
   // lays out the same, and the picture is sized to its own shape inside it (never
   // cropped or squished) so the rounded corners land on the card, not on the

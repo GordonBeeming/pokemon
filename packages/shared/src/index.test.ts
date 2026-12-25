@@ -109,6 +109,10 @@ describe('shared wire schemas', () => {
   it('accepts canonical same-origin and absolute art URLs only', () => {
     expect(artUrlSchema.parse('/api/art/card_123/low')).toBe('/api/art/card_123/low');
     expect(artUrlSchema.parse('/api/art/card%2F123/high')).toBe('/api/art/card%2F123/high');
+    expect(artUrlSchema.parse('/api/art/card_123/high?v=revision.jpg')).toBe(
+      '/api/art/card_123/high?v=revision.jpg',
+    );
+    expect(artUrlSchema.safeParse('/api/art/card_123/high?v=x&other=y').success).toBe(false);
     expect(artUrlSchema.parse('https://assets.example.test/card.webp')).toBe(
       'https://assets.example.test/card.webp',
     );

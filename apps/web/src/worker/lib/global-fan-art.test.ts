@@ -65,12 +65,12 @@ describe('global fan-art promotion', () => {
       offset: 0,
     });
     expect(visible.cards.map((card) => card.id).sort()).toEqual([mimikyu, snorlax].sort());
-    const detail = await getCardDetail(db, 'daughter', mimikyu);
+    const detail = await getCardDetail(db, 'daughter', mimikyu, false, true);
     expect(detail).toMatchObject({
       name: 'Mimikyu ex (Unofficial fan art)',
       source: { provider: 'fan-art' },
-      imageHighUrl: `/api/art/${mimikyu}/high`,
-      imageLowUrl: `/api/art/${mimikyu}/low`,
+      imageHighUrl: `/api/art/${mimikyu}/high?v=art.webp`,
+      imageLowUrl: `/api/art/${mimikyu}/low?v=art.webp`,
     });
     const resolved = await resolveCatalogueCards(db, 'daughter', [
       mimikyu,

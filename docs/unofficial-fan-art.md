@@ -1,14 +1,14 @@
 # Adding unofficial fan-art cards
 
-Create these through the authenticated custom-card API. They start private to the signed-in account; follow [Make the cards global](#make-the-cards-global) when they should be available to every account. Catalogue syncs leave custom cards alone.
+Create these through the authenticated custom-card API. They start private to the signed-in account. Follow [Make the cards global](#make-the-cards-global) for every fan-art card so each account can add its own copies. Catalogue syncs leave custom cards alone.
 
 The unofficial marking is stored in the card name, set ID, set name, and rarity. There is no separate fan-art flag or badge. Keep the words `Unofficial fan art` in the name so the distinction survives card pickers, search, and detail views.
 
 ## Prepare the card and images
 
 1. Compare the physical card's artwork, name, collector number, and printed credit with the source image. Confirm that it is unofficial before labelling it. A matching name alone is insufficient.
-2. Search the catalogue for the species and collector number, including existing custom cards. Reuse a matching entry rather than creating a duplicate: `POST /api/catalogue/custom` generates a new ID every time.
-3. Find an image of the exact design, or ask for a separate photograph. Record the listing and image URLs. Do not regenerate the artwork or substitute an official printing. If cropping or another substitute is needed, agree that with Gordon first.
+2. Search the shared catalogue and the signed-in account's custom cards for the species and collector number. If Gordon knows another account may have created this printing privately, ask that account holder to check before creating a duplicate. Reuse a matching entry: `POST /api/catalogue/custom` generates a new ID every time.
+3. Look online for a clear image of the exact design and record the listing and image URLs. If none is available, ask for a separate photograph or get Gordon's approval to crop the supplied photo. Do not regenerate the artwork or substitute an official printing.
 4. Prepare high- and low-resolution WebP files. The upload endpoint requires complete WebP files, at most 15 MiB each. These commands preserve the source photograph, with a smaller copy for the gallery:
 
 ```sh
@@ -175,7 +175,14 @@ Apply changes in this order:
 
 The SQL's final query should return exactly two rows with `owner_id = NULL`, `is_custom = 1`, `provider = fan-art`, and the existing high- and low-resolution art checksums. Refresh the catalogue under a second account and search `Unofficial fan art`. Open both detail views and check the artwork and labels. Only then report that global publication is complete.
 
-For future additions, prepare a separate reviewed SQL file matching the new cards' returned IDs and verified metadata. Create the active `fan-art` source before clearing ownership. Do not bulk-publish by species, an ID prefix, or the unofficial set name alone. Global publication exposes the printing's name, metadata, and artwork to every signed-in account.
+For future additions, prepare a separate reviewed SQL file matching the new cards' returned IDs and verified metadata. Create the active `fan-art` source before clearing ownership. Do not bulk-publish by species, an ID prefix, or the unofficial set name alone. Gordon runs the new file in the D1 console following the environment order above. The final query must show every expected ID with no owner, an active `fan-art` source, and both artwork checksums. Before reporting publication complete, search for each new card from a second account and open its details to verify its name, unofficial label, and artwork.
+
+## Replace artwork on a published card
+
+Sign in as an admin and open the fan-art card's details in the catalogue.
+Open **Replace artwork**, choose a JPG, PNG or WebP image of the same card,
+then select **Save artwork**. The portal updates both image sizes for the
+shared card. Refresh the card details to verify the new artwork.
 
 ## Cards added on 14 November 2026
 

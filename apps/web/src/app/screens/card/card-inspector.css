@@ -49,6 +49,27 @@
   background: #ccfbf1;
 }
 
+.fan-art-replacement {
+  min-width: 0;
+}
+.fan-art-replacement summary {
+  display: list-item;
+  min-height: 2.75rem;
+  align-content: center;
+  cursor: pointer;
+}
+.fan-art-replacement form,
+.fan-art-replacement label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.fan-art-replacement input,
+.fan-art-replacement button {
+  min-width: 0;
+  min-height: 2.75rem;
+}
+
 .card-inspector section {
   display: flex;
   flex-direction: column;

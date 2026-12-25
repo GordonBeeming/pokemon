@@ -16,6 +16,7 @@ import {
   binderSearchQuerySchema,
   cardPlaceRequestSchema,
   collectionRemoveRequestSchema,
+  FAN_ART_IMAGE_MAX_BYTES,
   formatDexNumber,
   framePalettePutRequestSchema,
   illustratorFavoriteRequestSchema,
@@ -42,7 +43,7 @@ import {
   fillBinderPage,
   pasteBinderCards,
 } from '../../lib/binders';
-import { getTcgdexPreviewArtResponse } from '../../lib/art';
+import { getTcgdexPreviewArtResponse, replaceSharedFanArt } from '../../lib/art';
 import {
   catalogueSyncHealth,
   applyStagedCatalogueRun,
@@ -330,6 +331,7 @@ browserApiRoutes.post('/catalogue/cards/resolve', async (c) => {
         sessionOwner(c),
         parsed.data.cardIds,
         c.req.query('includePokemonNumber') === 'true',
+        c.req.query('includeArtRevision') === 'true',
       ),
     });
   } catch (error) {
@@ -572,6 +574,7 @@ browserApiRoutes.get('/catalogue/:id', async (c) => {
       card: await operations.cardDetail(
         c.req.param('id'),
         c.req.query('includePokemonNumber') === 'true',
+        c.req.query('includeArtRevision') === 'true',
       ),
     });
   } catch (error) {
@@ -767,6 +770,35 @@ browserApiRoutes.post('/catalogue/custom', async (c) => {
       target: id,
     });
     return c.json({ ok: true, id }, 201);
+  } catch (error) {
+    return apiFailure(c, error);
+  }
+});
+
+const fanArtImage = z
+  .string()
+  .min(4)
+  .max(Math.ceil(FAN_ART_IMAGE_MAX_BYTES / 3) * 4);
+const fanArtReplacement = z.object({ high: fanArtImage, low: fanArtImage }).strict();
+
+function decodeFanArtImage(value: string): Uint8Array<ArrayBuffer> {
+  try {
+    return Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
+  } catch {
+    throw new ApplicationError('invalid_art_image', 400);
+  }
+}
+
+browserApiRoutes.put('/catalogue/:cardId/fan-art', requireAdmin, async (c) => {
+  try {
+    const parsed = fanArtReplacement.safeParse(await parsedJson(c.req.raw));
+    if (!parsed.success) return c.json({ ok: false, error: 'invalid_body' }, 400);
+    const cardId = c.req.param('cardId');
+    const result = await replaceSharedFanArt(c.env.DB, c.env.ART, cardId, sessionOwner(c), {
+      high: decodeFanArtImage(parsed.data.high),
+      low: decodeFanArtImage(parsed.data.low),
+    });
+    return c.json({ ok: true, changed: result.changed });
   } catch (error) {
     return apiFailure(c, error);
   }
