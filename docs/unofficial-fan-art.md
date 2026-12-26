@@ -159,23 +159,48 @@ Use [global-fan-art.sql](../apps/web/repairs/global-fan-art.sql) for the two car
 
 Deploy the backup restore guard in `apps/web/src/worker/lib/backup.ts` before applying the SQL to a shared environment. Without it, restoring a user backup can claim an ownerless custom card and make it private again. The guard preserves cards with an existing active `fan-art` source, including when the backup was taken before publication. A checksum-verified, owner-aware backup can also recreate a missing shared card when its catalogue row explicitly has no owner and its source chunk contains the matching active `fan-art` identity. Legacy backups and private custom cards remain account-owned.
 
+For new cards, prepare a reviewed SQL file that matches their returned IDs, verified
+metadata, and high- and low-resolution artwork checksums. Create the active
+`fan-art` source before clearing ownership. Match each card by exact ID. End
+the file with a read-only query that returns each ID, owner, active source, and
+both artwork checksums.
+
 Apply changes in this order:
 
-1. **Dev:** run the repair and backup tests against isolated local databases:
+1. **Dev:** apply the migrations to a fresh local D1 database and seed the new card
+   IDs, metadata, owner, and artwork checksums, following the fixtures in
+   [global-fan-art.test.ts](../apps/web/src/worker/lib/global-fan-art.test.ts). Run
+   the actual new file against that same local database. Use `--local` and the
+   same fresh temporary `--persist-to` directory for migrations, seeding, and
+   execution. Check that it clears ownership only for the intended cards and
+   that rerunning it changes nothing.
+   The existing shared-card and backup restore tests also cover separate account
+   quantities and notes, artwork visibility, and restore behavior:
 
    ```sh
    pnpm --dir apps/web test src/worker/lib/global-fan-art.test.ts src/worker/lib/backup-restore.test.ts
    ```
 
-   Check that a second account can search, resolve, and read the two cards' artwork manifests; its quantities and notes are independent; other private cards stay hidden; and restore keeps the published cards shared.
+2. **UAT:** if a UAT deployment exists, run the reviewed file there and verify the
+   result before production. This repository has a local development database and
+   one production D1 binding.
 
-2. **UAT:** if a UAT deployment exists, deploy the restore guard there first. Gordon runs the SQL in that environment's database console and checks the results before production. The repository currently configures local development and one production D1 binding; it has no UAT binding. Do not treat production as UAT.
+3. **Production:** a request to add or publish fan art authorizes this data-only
+   operation directly through Wrangler, once the file passes local checks and
+   independent review. Use the configured production `pokedex` D1 database:
 
-3. **Production:** after the code has passed review and been deployed, Gordon runs `apps/web/repairs/global-fan-art.sql` in **Cloudflare dashboard > Workers & Pages > D1 > pokedex > Console**. This database is SQLite/D1, so SSMS does not connect to it. Follow the shared-environment SQL rule: provide the committed file for Gordon to execute; do not run remote SQL from a local runner without an explicit override of that rule.
+   ```sh
+   pnpm --dir apps/web exec wrangler d1 execute DB --remote --config wrangler.jsonc \
+     --file 'repairs/<reviewed-file>.sql' --yes
+   ```
 
-The SQL's final query should return exactly two rows with `owner_id = NULL`, `is_custom = 1`, `provider = fan-art`, and the existing high- and low-resolution art checksums. Refresh the catalogue under a second account and search `Unofficial fan art`. Open both detail views and check the artwork and labels. Only then report that global publication is complete.
-
-For future additions, prepare a separate reviewed SQL file matching the new cards' returned IDs and verified metadata. Create the active `fan-art` source before clearing ownership. Do not bulk-publish by species, an ID prefix, or the unofficial set name alone. Gordon runs the new file in the D1 console following the environment order above. The final query must show every expected ID with no owner, an active `fan-art` source, and both artwork checksums. Before reporting publication complete, search for each new card from a second account and open its details to verify its name, unofficial label, and artwork.
+   Wrangler may print only a summary for file imports. If so, run the final
+   read-only query separately. A NULL owner and active `fan-art` source confirm
+   the entry is shared. Check both artwork checksums, then search for the cards
+   and verify their names, unofficial labels, and artwork in the portal. Check
+   visibility from a second account when an authenticated session is available.
+   Keep the reviewed SQL and verification output in the batch's local evidence
+   folder under `~/Developer/artifacts/pokemon/`.
 
 ## Replace artwork on a published card
 
