@@ -173,9 +173,10 @@ Apply changes in this order:
    the actual new file against that same local database. Use `--local` and the
    same fresh temporary `--persist-to` directory for migrations, seeding, and
    execution. Check that it clears ownership only for the intended cards and
-   that rerunning it changes nothing.
-   The existing shared-card and backup restore tests also cover separate account
-   quantities and notes, artwork visibility, and restore behavior:
+   that rerunning it changes nothing. From a second local account, find each
+   new ID and add a copy. Check that the original account's quantities stay
+   unchanged. The existing shared-card and backup restore tests cover the
+   same isolation rules on their own fixture cards:
 
    ```sh
    pnpm --dir apps/web test src/worker/lib/global-fan-art.test.ts src/worker/lib/backup-restore.test.ts
@@ -197,8 +198,10 @@ Apply changes in this order:
    Wrangler may print only a summary for file imports. If so, run the final
    read-only query separately. A NULL owner and active `fan-art` source confirm
    the entry is shared. Check both artwork checksums, then search for the cards
-   and verify their names, unofficial labels, and artwork in the portal. Check
-   visibility from a second account when an authenticated session is available.
+   and verify their names, unofficial labels, and artwork in the portal. Report
+   production publication separately from second-account verification. If a
+   second authenticated session is available, verify that account can find and
+   open the cards. Use local test accounts for collection writes.
    Keep the reviewed SQL and verification output in the batch's local evidence
    folder under `~/Developer/artifacts/pokemon/`.
 

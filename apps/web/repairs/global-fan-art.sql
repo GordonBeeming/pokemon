@@ -40,9 +40,9 @@ WHERE owner_id IS NOT NULL AND is_custom = 1 AND is_active = 1
     WHERE art.card_id = catalogue_cards.id AND art.variant IN ('high', 'low')
   );
 
--- A good result is exactly two rows: owner_id NULL, is_custom 1, and fan-art source.
+-- A good result is exactly two rows: owner_id NULL, is_custom 1, and an active fan-art source.
 SELECT card.id, card.name, card.number, card.owner_id, card.is_custom,
-  source.provider, art.sha256 AS high_sha256, low.sha256 AS low_sha256
+  source.provider, source.active, art.sha256 AS high_sha256, low.sha256 AS low_sha256
 FROM catalogue_cards card
 LEFT JOIN card_sources source ON source.card_id = card.id AND source.provider = 'fan-art'
 LEFT JOIN art_manifest art ON art.card_id = card.id AND art.variant = 'high'
