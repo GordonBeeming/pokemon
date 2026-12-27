@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { cardIdSchema } from '@pokedex/shared';
 import { DatabaseSync } from 'node:sqlite';
 import {
@@ -631,6 +631,19 @@ describe('binder D1 domain', () => {
     reserved.run('reserved', pageId);
     await expect(remove(5)).rejects.toMatchObject({ code: 'binder_shrink_occupied' });
     reserved.run('empty', pageId);
+
+    // Simulate the state a restore can commit after preflight, at the same revision.
+    const batch = db.batch.bind(db);
+    vi.spyOn(db, 'batch').mockImplementationOnce((statements) => {
+      placed.run('bulba', pageId);
+      return batch(statements);
+    });
+    await expect(remove(5)).rejects.toMatchObject({ code: 'binder_shrink_occupied' });
+    const restored = await getBinderVersion(db, 'owner', version.id, 1, 1);
+    expect(restored.version.revision).toBe(version.revision);
+    expect(restored.pages[0]?.id).toBe(pageId);
+    expect(restored.pages[0]?.slots[0]?.assignedCardId).toBe('bulba');
+    placed.run(null, pageId);
 
     const removed = await remove(5);
     expect(removed.version).toMatchObject({ capacity: 18, pageCount: 2 });
