@@ -1025,21 +1025,17 @@ export async function searchBinderSpaces(
     LEFT JOIN catalogue_sets target_set
       ON target_set.set_id=s.set_id AND target_set.language=s.set_language
     LEFT JOIN catalogue_cards placed ON placed.id=COALESCE(s.assigned_card_id,s.ordered_card_id)
-    LEFT JOIN catalogue_sets placed_set
-      ON placed_set.set_id=placed.set_id AND placed_set.language=placed.language
     WHERE p.binder_version_id=?1
       AND p.position*?4+s.row_index*?5+s.column_index < ?6
-      -- A pocket is also found by the copy placed in it, not only by what it asks for:
-      -- an "any Pikachu" pocket holding a 30th Celebration card answers "celebration".
-      AND ((placed.id IS NOT NULL AND instr(${foldText("placed.name || ' ' || placed.set_name || ' ' || COALESCE(placed_set.abbreviation,'') || ' ' || placed.number || ' ' || COALESCE(placed.artist,'') || ' ' || COALESCE(placed.rarity,'')")},?2)>0)
+      -- The displayed set identifies the printing, but does not match a binder search.
+      AND ((placed.id IS NOT NULL AND instr(${foldText("placed.name || ' ' || placed.number || ' ' || COALESCE(placed.artist,'') || ' ' || COALESCE(placed.rarity,'')")},?2)>0)
         OR (s.entry_kind='pokemon' AND s.pokemon_number IN (SELECT value FROM json_each(?3)))
-        OR (s.set_id IS NOT NULL AND instr(${foldText("'set ' || COALESCE(target_set.set_name,'') || ' ' || s.set_id")},?2)>0)
         OR (s.group_kind='illustrator' AND instr(${foldText(`'illustrator ' || COALESCE(${groupSampleSql('s')},'')`)},?2)>0)
         OR (s.group_kind='trainer' AND (instr(s.group_key,?9)>0 OR instr('trainer',?2)>0))
         OR (s.energy_group IS NOT NULL AND (instr('energy',?2)>0 OR instr(?2, s.energy_group)>0))
-        OR (s.entry_kind='reserved' AND s.set_id IS NULL AND s.group_kind IS NULL AND s.energy_group IS NULL AND instr(${foldText("'reserved ' || COALESCE(s.label,'sleeve')")},?2)>0)
+        OR (s.entry_kind='reserved' AND s.set_id IS NULL AND s.group_kind IS NULL AND s.energy_group IS NULL AND instr(${foldText("COALESCE(s.label,'')")},?2)>0)
         OR (s.entry_kind='empty' AND instr('empty pocket',?2)>0)
-        OR (s.entry_kind='exact-card' AND instr(${foldText("COALESCE(c.name,'') || ' ' || COALESCE(c.set_name,'') || ' ' || COALESCE(c.number,'')")},?2)>0))
+        OR (s.entry_kind='exact-card' AND c.id IS NOT NULL AND instr(${foldText("c.name || ' ' || c.number || ' ' || COALESCE(c.artist,'') || ' ' || COALESCE(c.rarity,'')")},?2)>0))
     UNION ALL
     SELECT position AS page,NULL AS row,NULL AS column,'reserved-page' AS kind,NULL AS pokemon_number,NULL AS assigned_card_id,NULL AS ordered_card_id,
       NULL AS target_card_id,
@@ -1047,8 +1043,8 @@ export async function searchBinderSpaces(
         ELSE 'Page: ' || label END AS label,
       NULL AS placed_label, NULL AS group_kind, NULL AS group_key, NULL AS group_sample,
       NULL AS energy_group
-    FROM binder_pages WHERE binder_version_id=?1 AND (kind='reserved' OR label IS NOT NULL)
-      AND instr(${foldText("CASE WHEN kind='reserved' THEN 'reserved page ' ELSE 'page ' END || COALESCE(label,'')")},?2)>0
+    FROM binder_pages WHERE binder_version_id=?1 AND label IS NOT NULL
+      AND instr(${foldText('label')},?2)>0
       AND json_valid(?8)
     ORDER BY page,row,column LIMIT ${GALLERY_PAGE_SIZE + 1} OFFSET ?7
   `,
