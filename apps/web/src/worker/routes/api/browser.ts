@@ -95,6 +95,7 @@ import {
   createBinderBody,
   customCardBody,
   pageOrderBody,
+  pageDeleteBody,
   pairBody,
   sessionOwner,
   syncBody,
@@ -1198,7 +1199,7 @@ browserApiRoutes.post('/binders/versions/:id/pages', async (c) => {
 });
 browserApiRoutes.delete('/binders/versions/:id/pages/:pageId', async (c) => {
   try {
-    const parsed = binderRevisionRequestSchema.safeParse(await parsedJson(c.req.raw));
+    const parsed = pageDeleteBody.safeParse(await parsedJson(c.req.raw));
     if (!parsed.success) return c.json({ ok: false, error: 'invalid_body' }, 400);
     return c.json({
       ok: true,
@@ -1206,6 +1207,7 @@ browserApiRoutes.delete('/binders/versions/:id/pages/:pageId', async (c) => {
         c.req.param('id'),
         c.req.param('pageId'),
         parsed.data.expectedRevision,
+        parsed.data.confirmedTargetCount,
       ),
     });
   } catch (error) {

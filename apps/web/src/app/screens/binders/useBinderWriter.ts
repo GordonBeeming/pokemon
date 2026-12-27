@@ -18,6 +18,8 @@ export interface BinderWrite {
   run: (revision: number) => Promise<BinderMutation>;
   /** Pocket to keep selected afterwards when the server returns no anchor. */
   focusAt?: BinderSlotLocation | null;
+  /** Actions that require a fresh confirmation must return to their opener on conflict. */
+  onConflict?: () => void;
 }
 
 export interface RevisionConflict {
@@ -137,6 +139,13 @@ export function useBinderWriter({
             queryKeys.binders.page(versionId, currentPageIndex),
           )?.pages[0];
           await queryClient.refetchQueries({ queryKey: queryKeys.binders.version(versionId) });
+          if (request.onConflict) {
+            if (stillHere()) {
+              setError(message);
+              request.onConflict();
+            }
+            return false;
+          }
           const after: BinderPageView | undefined = queryClient.getQueryData<PageWindow>(
             queryKeys.binders.page(versionId, currentPageIndex),
           )?.pages[0];
