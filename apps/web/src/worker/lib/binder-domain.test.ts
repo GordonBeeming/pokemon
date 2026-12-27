@@ -574,6 +574,70 @@ describe('binder D1 domain', () => {
     expect(removed.version).toMatchObject({ capacity: 12, pageCount: 3 });
   });
 
+  it('removes a page of unfilled targets only with the matching confirmation count', async () => {
+    const { db, database } = setup();
+    const { version } = await createBinder(
+      db,
+      'owner',
+      'Remove placeholders',
+      { kind: '3x3', rows: 3, columns: 3 },
+      27,
+    );
+    const before = await getBinderVersion(db, 'owner', version.id, 0, 3);
+    const pageId = before.pages[1]!.id;
+    database
+      .prepare(
+        "UPDATE binder_slots SET entry_kind = 'exact-card', card_id = 'bulba', starts_new_page = 1 WHERE binder_page_id = ? AND row_index = 0 AND column_index = 0",
+      )
+      .run(pageId);
+    database
+      .prepare(
+        "INSERT INTO catalogue_sets (set_id, language, set_name, updated_at) VALUES ('base', 'en', 'Base', 1)",
+      )
+      .run();
+    for (const [i, target] of [
+      "set_id = 'base', set_language = 'en'",
+      "group_kind = 'illustrator', group_key = 'artist'",
+      "group_kind = 'trainer', group_key = 'trainer'",
+      "energy_group = 'grass'",
+    ].entries()) {
+      database
+        .prepare(
+          `UPDATE binder_slots SET entry_kind = 'reserved', ${target}
+                  WHERE binder_page_id = ? AND row_index * 3 + column_index = ?`,
+        )
+        .run(pageId, i + 1);
+    }
+    const remove = (count?: number) =>
+      deleteBinderPage(db, 'owner', version.id, pageId, version.revision, count);
+    await expect(remove()).rejects.toMatchObject({ code: 'binder_shrink_occupied' });
+    await expect(remove(4)).rejects.toMatchObject({ code: 'binder_revision_conflict' });
+
+    const placed = database.prepare(
+      'UPDATE binder_slots SET assigned_card_id = ? WHERE binder_page_id = ? AND row_index = 0 AND column_index = 0',
+    );
+    placed.run('bulba', pageId);
+    await expect(remove(5)).rejects.toMatchObject({ code: 'binder_shrink_occupied' });
+    placed.run(null, pageId);
+    const ordered = database.prepare(
+      'UPDATE binder_slots SET ordered_card_id = ?, ordered_at = ? WHERE binder_page_id = ? AND row_index = 0 AND column_index = 0',
+    );
+    ordered.run('bulba', 1, pageId);
+    await expect(remove(5)).rejects.toMatchObject({ code: 'binder_shrink_occupied' });
+    ordered.run(null, null, pageId);
+    const reserved = database.prepare(
+      'UPDATE binder_slots SET entry_kind = ? WHERE binder_page_id = ? AND row_index = 2 AND column_index = 2',
+    );
+    reserved.run('reserved', pageId);
+    await expect(remove(5)).rejects.toMatchObject({ code: 'binder_shrink_occupied' });
+    reserved.run('empty', pageId);
+
+    const removed = await remove(5);
+    expect(removed.version).toMatchObject({ capacity: 18, pageCount: 2 });
+    const after = await getBinderVersion(db, 'owner', version.id, 0, 2);
+    expect(after.pages.map((page) => page.id)).toEqual([before.pages[0]!.id, before.pages[2]!.id]);
+  });
+
   it('finds matching targets across pages and appends after the last used sleeve, leaving earlier gaps intact', async () => {
     const { db, database } = setup();
     database.exec(

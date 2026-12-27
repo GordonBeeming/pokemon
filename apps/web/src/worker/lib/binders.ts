@@ -1394,6 +1394,7 @@ export async function deleteBinderPage(
   versionId: string,
   pageId: string,
   requestedRevision?: number,
+  confirmedTargetCount = 0,
 ): Promise<BinderMutationResult> {
   const version = await readVersion(db, ownerId, versionId);
   requireEditable(version);
@@ -1403,24 +1404,26 @@ export async function deleteBinderPage(
   if (!page) domainError('binder_page_not_found');
   if (pages.length <= 1) domainError('binder_last_page');
   const deletedSlots = await db
-    .prepare('SELECT COUNT(*) AS count FROM binder_slots WHERE binder_page_id = ?1')
+    .prepare(
+      `SELECT COUNT(*) AS count,
+         COUNT(*) FILTER (WHERE ${ASSIGNABLE_SQL}) AS targets,
+         COUNT(*) FILTER (WHERE (entry_kind = 'reserved' AND NOT ${ASSIGNABLE_SQL})
+           OR assigned_card_id IS NOT NULL
+           OR ordered_card_id IS NOT NULL OR (entry_kind = 'empty' AND starts_new_page = 1)
+         ) AS protected
+       FROM binder_slots WHERE binder_page_id = ?1`,
+    )
     .bind(pageId)
-    .first<{ count: number }>();
-  const deletedCapacity = deletedSlots?.count ?? 0;
-  if (deletedCapacity < 1) domainError('binder_slot_not_found');
+    .first<{ count: number; targets: number; protected: number }>();
+  if (!deletedSlots?.count) domainError('binder_slot_not_found');
+  if (page.kind === 'reserved' || deletedSlots.protected > 0) domainError('binder_shrink_occupied');
+  if (deletedSlots.targets !== confirmedTargetCount)
+    domainError(confirmedTargetCount > 0 ? 'binder_revision_conflict' : 'binder_shrink_occupied');
   const remaining = pages.filter((item) => item.id !== pageId);
   const offset = pages.length + 1;
   const now = nowSeconds();
+  // The batch rechecks the revision so a card placed after the count protects the page.
   await runVersionBatch(db, ownerId, versionId, version.revision, false, [
-    db
-      .prepare(
-        `SELECT CASE WHEN NOT EXISTS (
-          SELECT 1 FROM binder_pages target LEFT JOIN binder_slots slot ON slot.binder_page_id = target.id
-          WHERE target.id = ?1 AND (target.kind = 'reserved' OR slot.entry_kind <> 'empty'
-            OR slot.assigned_card_id IS NOT NULL OR slot.starts_new_page = 1)
-         ) THEN 1 ELSE json_extract('binder_shrink_occupied', '$') END AS valid`,
-      )
-      .bind(pageId),
     db.prepare('DELETE FROM binder_pages WHERE id = ?1').bind(pageId),
     db
       .prepare('UPDATE binder_pages SET position = position + ?1 WHERE binder_version_id = ?2')
@@ -1430,7 +1433,7 @@ export async function deleteBinderPage(
     ),
     db
       .prepare('UPDATE binder_versions SET capacity = capacity - ?1 WHERE id = ?2')
-      .bind(deletedCapacity, versionId),
+      .bind(deletedSlots.count, versionId),
     ...revisionStatements(db, version, now),
   ]);
   return mutationResult(db, ownerId, versionId, [Math.min(page.position, remaining.length - 1)]);

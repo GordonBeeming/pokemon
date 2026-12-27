@@ -88,6 +88,9 @@ export const createBinderBody = z
 export const pageOrderBody = binderRevisionRequestSchema
   .extend({ pageIds: z.array(z.string().trim().min(1).max(128)).min(1) })
   .strict();
+export const pageDeleteBody = binderRevisionRequestSchema
+  .extend({ confirmedTargetCount: z.number().int().positive().optional() })
+  .strict();
 export const arrangementBody = binderRevisionRequestSchema
   .extend({
     mode: z.enum(['set-number', 'release-date', 'pokedex-number', 'language']),

@@ -115,6 +115,7 @@ type PanelKind =
   | 'page-reserve'
   | 'page-bookmark'
   | 'page-fill'
+  | 'page-remove'
   | 'insert-pages'
   | 'move-page'
   | 'manage'
@@ -179,6 +180,13 @@ export function BinderView({
   const phone = useMediaQuery(PHONE_QUERY);
   // Phone only: the jump sheet (page number, bookmarks) or the tools sheet.
   const [phoneSheet, setPhoneSheet] = useState<'jump' | 'tools' | null>(null);
+  const [pageRemoval, setPageRemoval] = useState<{
+    pageId: string;
+    pageNumber: number;
+    versionId: string;
+    targetCount: number;
+    revision: number;
+  } | null>(null);
   const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
   // Set by the page track once it has measured whether both sides of the open binder fit.
   const [spread, setSpread] = useState(false);
@@ -933,7 +941,12 @@ export function BinderView({
   const pageRemovable =
     currentPage !== undefined &&
     currentPage.kind !== 'reserved' &&
-    currentPage.slots.every((slot) => pocketState(slot) === 'empty' && !slot.startsNewPage);
+    currentPage.slots.every((slot) => {
+      const state = pocketState(slot);
+      return state === 'target' || (state === 'empty' && !slot.startsNewPage);
+    });
+  const pageTargetCount =
+    currentPage?.slots.filter((slot) => pocketState(slot) === 'target').length ?? 0;
 
   const pageEmptyPockets =
     currentPage?.slots.filter((slot) => pocketState(slot) === 'empty').length ?? 0;
@@ -1049,12 +1062,24 @@ export function BinderView({
     onLater: () => reorder(1),
     onArrange: () => setPanel('manage'),
     onRemovePage: () => {
-      if (versionId && currentPage)
-        void run(
-          'Page removed.',
-          (revision) => binderApi.deletePage(versionId, currentPage.id, revision),
-          null,
-        );
+      if (!versionId || !version || !currentPage || !pageRemovable || pageCount <= 1) return;
+      if (pageTargetCount > 0) {
+        writer.clearError();
+        setPageRemoval({
+          pageId: currentPage.id,
+          pageNumber: currentPage.position + 1,
+          versionId,
+          targetCount: pageTargetCount,
+          revision: version.revision,
+        });
+        setPanel('page-remove');
+        return;
+      }
+      void run(
+        'Page removed.',
+        (revision) => binderApi.deletePage(versionId, currentPage.id, revision),
+        null,
+      );
     },
   };
 
@@ -1948,6 +1973,39 @@ export function BinderView({
           }}
           onDelete={() => setPanel('delete')}
           onClose={closePanel}
+        />
+      ) : null}
+      {panel === 'page-remove' && pageRemoval && pageRemoval.versionId === versionId ? (
+        <ConfirmDialog
+          open
+          title={`Remove page ${pageRemoval.pageNumber}?`}
+          description={
+            <>
+              This will remove the page and its {pageRemoval.targetCount}{' '}
+              {pageRemoval.targetCount === 1 ? 'placeholder' : 'placeholders'}. Any bookmarks on
+              this page will also be removed.
+              {writer.error ? <span role="alert"> {writer.error}</span> : null}
+            </>
+          }
+          confirmLabel="Remove page"
+          destructive
+          pending={pending}
+          onCancel={closePanel}
+          onConfirm={async () => {
+            const removed = await write({
+              label: 'Page removed.',
+              run: () =>
+                binderApi.deletePage(
+                  pageRemoval.versionId,
+                  pageRemoval.pageId,
+                  pageRemoval.revision,
+                  pageRemoval.targetCount,
+                ),
+              onConflict: () => setPanel(null),
+            });
+            if (removed) announce('Page removed.');
+            return removed;
+          }}
         />
       ) : null}
       <ConfirmDialog
