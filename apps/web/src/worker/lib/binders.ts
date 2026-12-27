@@ -1035,7 +1035,7 @@ export async function searchBinderSpaces(
         OR (s.energy_group IS NOT NULL AND (instr('energy',?2)>0 OR instr(?2, s.energy_group)>0))
         OR (s.entry_kind='reserved' AND s.set_id IS NULL AND s.group_kind IS NULL AND s.energy_group IS NULL AND instr(${foldText("COALESCE(s.label,'')")},?2)>0)
         OR (s.entry_kind='empty' AND instr('empty pocket',?2)>0)
-        OR (s.entry_kind='exact-card' AND instr(${foldText("COALESCE(c.name,'') || ' ' || COALESCE(c.number,'')")},?2)>0))
+        OR (s.entry_kind='exact-card' AND c.id IS NOT NULL AND instr(${foldText("c.name || ' ' || c.number || ' ' || COALESCE(c.artist,'') || ' ' || COALESCE(c.rarity,'')")},?2)>0))
     UNION ALL
     SELECT position AS page,NULL AS row,NULL AS column,'reserved-page' AS kind,NULL AS pokemon_number,NULL AS assigned_card_id,NULL AS ordered_card_id,
       NULL AS target_card_id,

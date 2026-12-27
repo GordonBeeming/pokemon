@@ -16,6 +16,7 @@ describe('binder space search', () => {
           ('servine','Servine','en','pokemon','por','Perfect Order','005',496,1,1),
           ('jigglypuff','Jigglypuff','en','pokemon','pfl','Phantasmal Flames','076',39,1,1),
           ('phantump','Phantump','en','pokemon','other','Other','078',708,1,1);
+        UPDATE catalogue_cards SET artist='Aya',rarity='Illustration Rare' WHERE id='phantump';
         INSERT INTO catalogue_sets(set_id,language,set_name,abbreviation,updated_at)
         VALUES ('pfl','en','Phantasmal Flames','PFL',1) ON CONFLICT DO NOTHING;
       `);
@@ -63,6 +64,8 @@ describe('binder space search', () => {
         .soft(await search('phant'))
         .toEqual([expect.objectContaining({ targetCardId: 'phantump' })]);
       expect.soft(await search('pfl')).toEqual([]);
+      for (const q of ['aya', 'illustration rare'])
+        expect(await search(q)).toEqual([expect.objectContaining({ targetCardId: 'phantump' })]);
       expect(await search('Unova')).toContainEqual(
         expect.objectContaining({ kind: 'reserved-page' }),
       );
