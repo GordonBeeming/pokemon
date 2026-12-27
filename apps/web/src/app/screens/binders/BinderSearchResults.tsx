@@ -233,7 +233,7 @@ export function BinderSearchResults({
         <EmptyState
           icon="magnifier"
           title="Nothing in this binder matches."
-          description="Try a Pokémon, set, number or artist, or clear the search to see the pages."
+          description="Try a Pokémon name, card number, artist or a label you added."
         />
       ) : (
         <ul className="binder-results-grid">

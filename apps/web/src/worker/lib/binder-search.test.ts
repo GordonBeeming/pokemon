@@ -4,6 +4,73 @@ import { createBinder, searchBinderSpaces } from './binders';
 import { applyAllMigrations, sqliteD1 } from './d1-test-helper';
 
 describe('binder space search', () => {
+  it('finds Servine and Phantump without matching set names or generated reservation labels', async () => {
+    const database = new DatabaseSync(':memory:');
+    try {
+      applyAllMigrations(database);
+      database.exec(`
+        INSERT INTO users(id,label,created_at) VALUES('owner','Owner',1);
+        INSERT INTO catalogue_cards
+          (id,name,language,category,set_id,set_name,number,pokedex_number,created_at,updated_at)
+        VALUES
+          ('servine','Servine','en','pokemon','por','Perfect Order','005',496,1,1),
+          ('jigglypuff','Jigglypuff','en','pokemon','pfl','Phantasmal Flames','076',39,1,1),
+          ('phantump','Phantump','en','pokemon','other','Other','078',708,1,1);
+        INSERT INTO catalogue_sets(set_id,language,set_name,abbreviation,updated_at)
+        VALUES ('pfl','en','Phantasmal Flames','PFL',1) ON CONFLICT DO NOTHING;
+      `);
+      const db = sqliteD1(database);
+      const { version } = await createBinder(
+        db,
+        'owner',
+        'Search regression',
+        { kind: '2x2', rows: 2, columns: 2 },
+        8,
+      );
+      database
+        .prepare(
+          "UPDATE binder_pages SET kind='reserved',label='Unova' WHERE binder_version_id=? AND position=0",
+        )
+        .run(version.id);
+      const pageId = '(SELECT id FROM binder_pages WHERE binder_version_id=? AND position=1)';
+      database
+        .prepare(
+          `UPDATE binder_slots SET entry_kind='exact-card',card_id='servine' WHERE binder_page_id=${pageId} AND row_index=0 AND column_index=0`,
+        )
+        .run(version.id);
+      database
+        .prepare(
+          `UPDATE binder_slots SET entry_kind='pokemon',pokemon_number=39,assigned_card_id='jigglypuff' WHERE binder_page_id=${pageId} AND row_index=0 AND column_index=1`,
+        )
+        .run(version.id);
+      database
+        .prepare(
+          `UPDATE binder_slots SET entry_kind='reserved',label='Spare sleeves' WHERE binder_page_id=${pageId} AND row_index=1 AND column_index=0`,
+        )
+        .run(version.id);
+      database
+        .prepare(
+          `UPDATE binder_slots SET entry_kind='exact-card',card_id='phantump' WHERE binder_page_id=${pageId} AND row_index=1 AND column_index=1`,
+        )
+        .run(version.id);
+
+      const search = async (q: string) =>
+        (await searchBinderSpaces(db, 'owner', version.id, { q })).matches;
+      expect
+        .soft(await search('serv'))
+        .toEqual([expect.objectContaining({ targetCardId: 'servine' })]);
+      expect
+        .soft(await search('phant'))
+        .toEqual([expect.objectContaining({ targetCardId: 'phantump' })]);
+      expect.soft(await search('pfl')).toEqual([]);
+      expect(await search('Unova')).toContainEqual(
+        expect.objectContaining({ kind: 'reserved-page' }),
+      );
+    } finally {
+      database.close();
+    }
+  });
+
   it('finds targets on later pages, named reservations and empty spaces within capacity', async () => {
     const database = new DatabaseSync(':memory:');
     try {
@@ -65,8 +132,8 @@ describe('binder space search', () => {
         1,
       );
       expect(
-        (await searchBinderSpaces(db, 'owner', version.id, { q: 'Base Set' })).matches[0]?.kind,
-      ).toBe('exact-card');
+        (await searchBinderSpaces(db, 'owner', version.id, { q: 'Base Set' })).matches,
+      ).toEqual([]);
       expect(
         (await searchBinderSpaces(db, 'owner', version.id, { q: 'Future promos' })).matches.map(
           (item) => item.kind,
@@ -84,9 +151,9 @@ describe('binder space search', () => {
       expect(
         (await searchBinderSpaces(db, 'owner', version.id, { q: 'évoli' })).matches,
       ).toHaveLength(1);
-      expect(
-        (await searchBinderSpaces(db, 'owner', version.id, { q: 'éclats' })).matches,
-      ).toHaveLength(1);
+      expect((await searchBinderSpaces(db, 'owner', version.id, { q: 'éclats' })).matches).toEqual(
+        [],
+      );
       expect(
         (await searchBinderSpaces(db, 'owner', version.id, { q: 'über' })).matches,
       ).toHaveLength(2);
@@ -149,7 +216,7 @@ describe('binder space search', () => {
           "UPDATE binder_slots SET entry_kind='pokemon',pokemon_number=25,assigned_card_id='celebration' WHERE binder_page_id=(SELECT id FROM binder_pages WHERE binder_version_id=? AND position=0) AND row_index=0 AND column_index=1",
         )
         .run(version.id);
-      for (const q of ['celebration', '30c', 'arita', '014'])
+      for (const q of ['pikachu', 'arita', '014'])
         expect((await searchBinderSpaces(db, 'owner', version.id, { q })).matches).toEqual([
           expect.objectContaining({
             row: 0,
@@ -159,6 +226,8 @@ describe('binder space search', () => {
             label: 'Pikachu · 30th Celebration · 014',
           }),
         ]);
+      for (const q of ['celebration', '30c'])
+        expect((await searchBinderSpaces(db, 'owner', version.id, { q })).matches).toEqual([]);
     } finally {
       database.close();
     }

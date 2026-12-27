@@ -222,11 +222,11 @@ describe('set targets', () => {
     ]);
   });
 
-  it('is found by its set name', async () => {
+  it('does not match binder searches by set name', async () => {
     const { db } = setup();
     const { versionId } = await binderWithSetTargets(db, 1);
     const found = await searchBinderSpaces(db, 'owner', versionId, { q: 'classic' });
-    expect(found.matches[0]).toMatchObject({ kind: 'set', label: 'Any card · 30th Classic' });
+    expect(found.matches).toEqual([]);
   });
 });
 
