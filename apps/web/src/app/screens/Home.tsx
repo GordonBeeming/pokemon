@@ -99,7 +99,7 @@ export function Home({
               includeUnfilled: false,
               placement: 'all',
               q: '',
-              sort: 'name',
+              sort: 'binder',
               offset: 0,
             }}
           >

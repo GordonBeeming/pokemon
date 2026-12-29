@@ -26,7 +26,7 @@ export function WantedControl({
             includeUnfilled: false,
             placement: 'all',
             q: '',
-            sort: 'name',
+            sort: 'binder',
             offset: 0,
           }}
         >

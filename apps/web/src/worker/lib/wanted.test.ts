@@ -378,3 +378,38 @@ it('previews energy with a visible representative or a compatible same-binder wa
     'fire-want',
   );
 });
+
+it('defaults both lists to the first matching pocket in page, row and column order', async () => {
+  const { db, binder, list } = await setup();
+  const scope = binder.version.binderId;
+  await insertBinderEntries(
+    db,
+    'a',
+    binder.version.id,
+    { page: 0, row: 0, column: 0 },
+    [7, 152, 1, 4, 152, 25].map((pokemonNumber) => ({
+      kind: 'pokemon' as const,
+      pokemonNumber,
+      startsNewPage: false,
+    })),
+    binder.version.revision,
+  );
+  await setWanted(db, 'a', 'chikorita', scope, true);
+  await setWanted(db, 'a', 'squirtle', scope, true);
+  await setWanted(db, 'a', 'chikorita', null, true);
+  const missing = { missing: 'true', scope };
+  expect((await list(missing)).entries.map((e) => e.pokedexNumber)).toEqual([7, 152, 1, 4, 25]);
+  expect((await list({ ...missing, sort: 'name' })).entries[0]?.name).toBe('Bulbasaur');
+  expect((await list({ ...missing, offset: '3' })).entries.map((e) => e.pokedexNumber)).toEqual([
+    4, 25,
+  ]);
+  expect((await list()).entries.map((e) => [e.scope, e.cardId])).toEqual([
+    [scope, 'squirtle'],
+    [scope, 'chikorita'],
+    ['general', 'chikorita'],
+  ]);
+  expect((await list({ scope, sort: 'name' })).entries.map((e) => e.cardId)).toEqual([
+    'chikorita',
+    'squirtle',
+  ]);
+});

@@ -73,33 +73,51 @@ export async function setWanted(
 const pokemonNames = JSON.stringify(
   NATIONAL_POKEDEX.map((p) => ({ number: p.number, name: p.name })),
 );
+// Activity uses 20 rows and columns per page as a sortable address. For manual
+// wants, prefer a placed or ordered copy, then an exact target, then an open match.
 const listing = `WITH pokemon AS (
  SELECT json_extract(value,'$.number') AS number,json_extract(value,'$.name') AS name FROM json_each(?5)
+), pockets AS MATERIALIZED (
+ SELECT b.id AS binder_id,s.entry_kind,s.label,s.ordered_card_id,s.card_id,s.pokemon_number,s.set_id,s.set_language,s.group_kind,s.group_key,s.energy_group,
+   coalesce(s.assigned_card_id,s.ordered_card_id) AS actual,
+   p.position*400+s.row_index*20+s.column_index AS pocket
+ FROM binders b JOIN binder_pages p ON p.binder_version_id=b.active_version_id
+ JOIN binder_slots s ON s.binder_page_id=p.id
+ WHERE b.owner_id=?1 AND (?2 IN ('all','general') OR b.id=?2)
 ), raw AS (
  SELECT w.scope,w.binder_id,'exact-card' AS target_kind,w.card_id,NULL AS pokemon_number,
- 'card:'||w.card_id AS target_key,NULL AS label,1 AS manual,0 AS unfilled,w.created_at
+ 'card:'||w.card_id AS target_key,NULL AS label,1 AS manual,0 AS unfilled,w.created_at,NULL AS pocket
  FROM wanted_cards w WHERE w.owner_id=?1 AND (?2='all' OR w.scope=?2)
  UNION ALL
- SELECT b.id,b.id,CASE WHEN s.set_id IS NOT NULL THEN 'set' WHEN s.group_kind IS NOT NULL THEN s.group_kind WHEN s.energy_group IS NOT NULL THEN 'energy' ELSE s.entry_kind END,
+ SELECT s.binder_id,s.binder_id,CASE WHEN s.set_id IS NOT NULL THEN 'set' WHEN s.group_kind IS NOT NULL THEN s.group_kind WHEN s.energy_group IS NOT NULL THEN 'energy' ELSE s.entry_kind END,
  s.card_id,s.pokemon_number,
  CASE WHEN s.card_id IS NOT NULL THEN 'card:'||s.card_id WHEN s.pokemon_number IS NOT NULL THEN 'pokemon:'||s.pokemon_number WHEN s.set_id IS NOT NULL THEN 'set:'||s.set_id||':'||s.set_language WHEN s.group_kind IS NOT NULL THEN 'group:'||s.group_kind||':'||s.group_key ELSE 'energy:'||s.energy_group END,
- COALESCE(s.label,s.set_id,s.group_key,s.energy_group),0,1,0
- FROM binder_slots s JOIN binder_pages p ON p.id=s.binder_page_id
- JOIN binder_versions v ON v.id=p.binder_version_id JOIN binders b ON b.active_version_id=v.id
- WHERE ?3=1 AND ?2 NOT IN ('all','general') AND b.owner_id=?1 AND (?2='all' OR b.id=?2) AND s.assigned_card_id IS NULL AND s.ordered_card_id IS NULL
+ COALESCE(s.label,s.set_id,s.group_key,s.energy_group),0,1,0,s.pocket
+ FROM pockets s
+ WHERE ?3=1 AND ?2 NOT IN ('all','general') AND s.actual IS NULL
  AND (s.entry_kind IN ('exact-card','pokemon') OR s.set_id IS NOT NULL OR s.group_kind IS NOT NULL OR s.energy_group IS NOT NULL)
 ), grouped AS (
- SELECT scope,MAX(binder_id) AS binder_id,MAX(target_kind) AS target_kind,MAX(card_id) AS card_id,MAX(pokemon_number) AS pokemon_number,target_key,MAX(label) AS label,MAX(manual) AS manual,SUM(unfilled) AS unfilled,MAX(created_at) AS created_at
+ SELECT scope,MAX(binder_id) AS binder_id,MAX(target_kind) AS target_kind,MAX(card_id) AS card_id,MAX(pokemon_number) AS pokemon_number,target_key,MAX(label) AS label,MAX(manual) AS manual,SUM(unfilled) AS unfilled,MAX(created_at) AS created_at,MIN(pocket) AS pocket
  FROM raw GROUP BY scope,target_key
 ), placements AS MATERIALIZED (
- SELECT COALESCE(s.assigned_card_id,s.ordered_card_id) AS card_id,b.id AS binder_id,SUM(CASE WHEN s.assigned_card_id IS NOT NULL THEN 1 ELSE 0 END) AS n,SUM(CASE WHEN s.ordered_card_id IS NOT NULL THEN 1 ELSE 0 END) AS orders
- FROM binder_slots s JOIN binder_pages p ON p.id=s.binder_page_id
- JOIN binder_versions v ON v.id=p.binder_version_id JOIN binders b ON b.active_version_id=v.id
- WHERE b.owner_id=?1 AND (s.assigned_card_id IS NOT NULL OR s.ordered_card_id IS NOT NULL) GROUP BY COALESCE(s.assigned_card_id,s.ordered_card_id),b.id
+ SELECT actual AS card_id,binder_id,count(*)-count(ordered_card_id) AS n,count(ordered_card_id) AS orders
+ FROM pockets WHERE actual IS NOT NULL GROUP BY actual,binder_id
 ), placed_any AS (SELECT card_id,SUM(n) AS n,SUM(orders) AS orders FROM placements GROUP BY card_id), entries AS (
  SELECT g.scope||':'||g.target_key AS key,g.scope,g.binder_id AS binderId,b.name AS binderName,g.card_id AS cardId,
  COALESCE(c.name,pk.name,g.label,'Unavailable card') AS name,c.set_name AS setName,c.number,c.language,
  COALESCE(c.pokedex_number,g.pokemon_number) AS pokedexNumber,g.manual,g.unfilled,g.created_at AS createdAt,g.target_kind AS targetKind,
+ b.updated_at AS binderUpdated,
+ CASE WHEN g.manual=0 THEN g.pocket WHEN b.id IS NOT NULL THEN (
+   SELECT s.pocket FROM pockets s WHERE s.binder_id=b.id AND (
+     s.actual=c.id OR (s.actual IS NULL AND (
+       s.card_id=c.id OR (c.category='pokemon' AND s.pokemon_number=c.pokedex_number)
+       OR (s.set_id=c.set_id AND s.set_language=c.language)
+       OR (s.group_kind='illustrator' AND s.group_key=c.artist_key)
+       OR (s.group_kind='trainer' AND s.group_key=c.trainer_key)
+       OR (c.category='energy' AND (s.energy_group='all' OR s.energy_group=c.energy_key))
+     )))
+   ORDER BY s.actual IS NULL,(s.actual IS NULL AND s.card_id IS NULL),s.pocket LIMIT 1
+ ) END AS pocket,
  COALESCE(cc.quantity,0) AS ownedQuantity,
  COALESCE(CASE WHEN g.binder_id IS NULL THEN pa.n ELSE pb.n END,0) AS placedCount,
  COALESCE(CASE WHEN g.binder_id IS NULL THEN pa.orders ELSE pb.orders END,0) AS orderedCount,
@@ -134,6 +152,8 @@ export async function listWanted(db: D1Database, ownerId: string, query: WantedQ
     .bind(...values)
     .first<{ total: number }>();
   const order = {
+    binder:
+      'pocket IS NULL,CASE WHEN pocket IS NOT NULL THEN binderUpdated END DESC,CASE WHEN pocket IS NOT NULL THEN binderId END,pocket,name COLLATE NOCASE,key',
     name: 'name COLLATE NOCASE,key',
     newest: 'createdAt DESC,name COLLATE NOCASE,key',
     pokedex: 'pokedexNumber IS NULL,pokedexNumber,name COLLATE NOCASE,key',

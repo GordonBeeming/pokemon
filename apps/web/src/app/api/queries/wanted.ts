@@ -9,7 +9,7 @@ export interface WantedFilters {
   placement?: 'all' | 'placed' | 'not-placed' | 'ordered';
   includeUnfilled: boolean;
   q: string;
-  sort: 'name' | 'newest' | 'pokedex' | 'set';
+  sort: 'binder' | 'name' | 'newest' | 'pokedex' | 'set';
   offset: number;
 }
 export function useWantedList(filters: WantedFilters, enabled = true, missing = false) {

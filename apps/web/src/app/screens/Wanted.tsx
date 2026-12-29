@@ -123,10 +123,17 @@ export function Wanted({
             value={search.sort}
             onChange={(e) => {
               const value = e.target.value;
-              if (value === 'name' || value === 'newest' || value === 'pokedex' || value === 'set')
+              if (
+                value === 'binder' ||
+                value === 'name' ||
+                value === 'newest' ||
+                value === 'pokedex' ||
+                value === 'set'
+              )
                 change({ sort: value });
             }}
           >
+            <option value="binder">Binder order</option>
             <option value="name">Card name</option>
             {!missing && <option value="newest">Recently wanted</option>}
             <option value="pokedex">Pokédex number</option>

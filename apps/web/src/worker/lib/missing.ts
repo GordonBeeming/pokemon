@@ -54,9 +54,11 @@ const speciesNames = JSON.stringify(NATIONAL_POKEDEX.map((p) => p.name));
 
 // A received copy in a different pocket must never hide a gap. Filter the
 // physical pockets first, then count identical targets within each binder.
+// The pocket address uses the same 20 × 20 stride as Activity.
 // Include the incoming printing in the key so it cannot absorb an open gap.
 const listing = `WITH gaps AS (
  SELECT b.id AS binderId, b.name AS binderName, min(p.position)+1 AS page,
+   b.updated_at AS binderUpdated, min(p.position*400+s.row_index*20+s.column_index) AS pocket,
    json_array(b.id,s.entry_kind,s.card_id,s.pokemon_number,s.set_id,s.set_language,
      s.group_kind,s.group_key,s.energy_group,s.ordered_card_id) AS key,
    CASE WHEN s.set_id IS NOT NULL THEN 'set' WHEN s.energy_group IS NOT NULL THEN 'energy'
@@ -70,7 +72,7 @@ const listing = `WITH gaps AS (
         OR (?3='not-placed' AND s.ordered_card_id IS NULL))
  GROUP BY key
 ), targets AS (
- SELECT g.key,g.binderId,g.binderName,g.page,g.cardId,CASE WHEN g.cardId IS NOT NULL THEN 'exact-card' ELSE g.targetKind END AS targetKind,g.unfilled,g.orderedCount,g.groupKey,
+ SELECT g.binderUpdated,g.pocket,g.key,g.binderId,g.binderName,g.page,g.cardId,CASE WHEN g.cardId IS NOT NULL THEN 'exact-card' ELSE g.targetKind END AS targetKind,g.unfilled,g.orderedCount,g.groupKey,
    coalesce(c.pokedex_number,g.pokemon_number) AS pokedexNumber,
    coalesce(c.set_id,g.set_id) AS setId,coalesce(c.language,g.set_language) AS language,
    c.number,c.number_sort,coalesce(cc.quantity,0) AS ownedQuantity,
@@ -190,11 +192,13 @@ async function previews(db: D1Database, ownerId: string, gaps: Gap[]) {
 
 export async function listMissing(db: D1Database, ownerId: string, query: WantedQuery) {
   const order =
-    query.sort === 'set'
-      ? 'setName IS NULL,setName COLLATE NOCASE,number_sort IS NULL,number_sort,number,'
-      : query.sort === 'pokedex'
-        ? 'pokedexNumber IS NULL,pokedexNumber,'
-        : '';
+    query.sort === 'binder'
+      ? 'binderUpdated DESC,binderId,pocket,'
+      : query.sort === 'set'
+        ? 'setName IS NULL,setName COLLATE NOCASE,number_sort IS NULL,number_sort,number,'
+        : query.sort === 'pokedex'
+          ? 'pokedexNumber IS NULL,pokedexNumber,'
+          : '';
   const dexQuery = /^#?0*([1-9]\d{0,3})$/.exec(query.q)?.[1];
   const values = [
     ownerId,

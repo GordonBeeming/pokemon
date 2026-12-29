@@ -62,6 +62,20 @@ flow=$(cat <<'JS'
   check(visible(filters + 'select').value === binder, 'Lost binder selection')
   fits()
   for (const el of document.querySelectorAll('.wanted-filters input,.wanted-filters select')) await reachable(el)
+  async function checkSort() {
+    const sort = document.querySelectorAll('.wanted-filters select')[2]
+    check(sort.value === 'binder', 'Expected Binder order by default')
+    const snapshot = () => [...document.querySelectorAll('.wanted-item')].map(el => el.innerText).join('|')
+    const original = snapshot()
+    for (const value of ['name','binder']) {
+      sort.value = value
+      sort.dispatchEvent(new Event('change',{bubbles:true}))
+      await until(() => new URL(location.href).searchParams.get('sort') === value && visible('.wanted-item'))
+      fits()
+    }
+    check(snapshot() === original, 'Binder order changed after switching sorts')
+  }
+  await checkSort()
   const input = visible(filters + 'input[type=search]')
   async function search(value) {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value)
@@ -112,11 +126,13 @@ flow=$(cat <<'JS'
   await until(() => location.pathname === '/catalogue' && new URL(location.href).searchParams.get('energy'))
   fits()
   await nav('wanted')
+  await checkSort()
   fullColour()
   check(document.body.innerText.includes('✅'), 'Missing placement tick')
   check(!document.body.innerText.includes('Wanted marks stay'), 'Obsolete reminder')
   await reachable(visible('.wanted-remove'))
   await nav('missing')
+  await checkSort()
   check(visible(filters + 'select').value === 'all', 'Expected all binders')
   fullColour()
   return 'passed'

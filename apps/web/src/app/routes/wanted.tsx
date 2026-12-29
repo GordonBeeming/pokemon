@@ -7,7 +7,7 @@ export const wantedSearchSchema = z.object({
   placement: z.enum(['all', 'placed', 'not-placed', 'ordered']).catch('all'),
   includeUnfilled: z.boolean().catch(false),
   q: z.string().max(200).catch(''),
-  sort: z.enum(['name', 'newest', 'pokedex', 'set']).catch('name'),
+  sort: z.enum(['binder', 'name', 'newest', 'pokedex', 'set']).catch('binder'),
   offset: z.number().int().min(0).max(1000000).catch(0),
 });
 export const wantedRoute = createRoute({
@@ -35,7 +35,7 @@ const missingSearchSchema = wantedSearchSchema
   .extend({
     scope: wantedSearchSchema.shape.scope.refine((scope) => scope !== 'general').catch('all'),
     placement: z.enum(['all', 'not-placed', 'ordered']).catch('all'),
-    sort: z.enum(['name', 'pokedex', 'set']).catch('name'),
+    sort: z.enum(['binder', 'name', 'pokedex', 'set']).catch('binder'),
   })
   .omit({ includeUnfilled: true, offset: true });
 

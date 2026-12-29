@@ -2103,7 +2103,7 @@ function BinderListLinks({
   binderId: string;
   onNavigate?: () => void;
 }): ReactElement {
-  const search = { scope: binderId, placement: 'all', q: '', sort: 'name' } as const;
+  const search = { scope: binderId, placement: 'all', q: '', sort: 'binder' } as const;
   return (
     <>
       <Link

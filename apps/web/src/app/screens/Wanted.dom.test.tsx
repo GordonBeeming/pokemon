@@ -136,7 +136,7 @@ function Page({ missing = false }: { missing?: boolean }) {
     scope: 'all',
     includeUnfilled: false,
     q: '',
-    sort: 'name',
+    sort: 'binder',
     offset: 0,
   });
   return <Wanted missing={missing} search={search} onSearch={setSearch} />;

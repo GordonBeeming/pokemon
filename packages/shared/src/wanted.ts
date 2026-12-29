@@ -19,7 +19,7 @@ export const wantedQuerySchema = z.object({
     .default('false')
     .transform((v) => v === 'true'),
   q: z.string().trim().max(200).default(''),
-  sort: z.enum(['newest', 'name', 'pokedex', 'set']).default('name'),
+  sort: z.enum(['binder', 'newest', 'name', 'pokedex', 'set']).default('binder'),
   offset: z.coerce.number().int().min(0).max(1000000).default(0),
 });
 export type WantedQuery = z.infer<typeof wantedQuerySchema>;
