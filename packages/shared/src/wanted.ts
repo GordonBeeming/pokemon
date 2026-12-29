@@ -8,6 +8,10 @@ export const wantedMutationSchema = z
   })
   .strict();
 export const wantedQuerySchema = z.object({
+  missing: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
   scope: z.string().min(1).max(128).default('all'),
   placement: z.enum(['all', 'placed', 'not-placed', 'ordered']).default('all'),
   includeUnfilled: z
@@ -23,6 +27,9 @@ export const wantedScopesSchema = z.array(
   z.object({ scope: z.string(), binderName: z.string().nullable(), createdAt: z.number().int() }),
 );
 export const wantedEntrySchema = z.object({
+  page: z.number().int().positive().optional(),
+  setId: z.string().nullable().optional(),
+  groupKey: z.string().nullable().optional(),
   key: z.string(),
   scope: z.string(),
   binderId: z.string().nullable(),

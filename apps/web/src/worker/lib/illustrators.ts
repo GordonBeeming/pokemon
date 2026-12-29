@@ -45,8 +45,13 @@ function boundedPokedexNumber(value: number | null): number | null {
  * over catalogue_cards rather than a representative lookup per artist (~408 artists,
  * ~21k cards).
  */
-export async function listIllustrators(db: D1Database, ownerId: string): Promise<Illustrator[]> {
+export async function listIllustrators(
+  db: D1Database,
+  ownerId: string,
+  keys?: readonly string[],
+): Promise<Illustrator[]> {
   const favorites = await getFavoriteIllustrators(db, ownerId);
+  const restriction = keys ? `AND c.artist_key IN (SELECT value FROM json_each(?2))` : '';
   const result = await db
     .prepare(
       `WITH coverage AS (
@@ -58,6 +63,7 @@ export async function listIllustrators(db: D1Database, ownerId: string): Promise
          WHERE c.is_active = 1 AND c.is_custom = 0
            AND c.artist IS NOT NULL AND trim(c.artist) <> ''
            AND (c.owner_id IS NULL OR c.owner_id = ?1)
+           ${restriction}
          GROUP BY c.artist
        ), ranked AS (
          SELECT c.artist, c.id, c.name, c.number, c.rarity, c.pokedex_number,
@@ -92,6 +98,7 @@ export async function listIllustrators(db: D1Database, ownerId: string): Promise
            WHERE c.is_active = 1 AND c.is_custom = 0
              AND c.artist IS NOT NULL AND trim(c.artist) <> ''
              AND (c.owner_id IS NULL OR c.owner_id = ?1)
+             ${restriction}
          ) c
          LEFT JOIN collection_cards cc ON cc.card_id = c.id AND cc.owner_id = ?1
          LEFT JOIN catalogue_sets set_meta ON set_meta.set_id = c.set_id AND set_meta.language = c.language
@@ -105,7 +112,7 @@ export async function listIllustrators(db: D1Database, ownerId: string): Promise
        JOIN ranked ON ranked.artist = coverage.artist AND ranked.rank = 1
        ORDER BY coverage.artist COLLATE NOCASE`,
     )
-    .bind(ownerId)
+    .bind(ownerId, ...(keys ? [JSON.stringify(keys)] : []))
     .all<IllustratorRow>();
   // Rows are per stored spelling; spellings of the same person merge into one entry.
   const groups = new Map<string, IllustratorRow[]>();

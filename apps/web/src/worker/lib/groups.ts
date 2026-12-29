@@ -27,9 +27,11 @@ export interface GroupRow {
 }
 
 /** Which grouping to count: the SQL naming each card's group, and which cards have one. */
-export type GroupBy = 'trainer' | 'set';
+export type GroupBy = 'trainer' | 'set' | 'energy' | 'any-energy';
 
 const GROUP_SQL: Record<GroupBy, { key: string; where: string }> = {
+  energy: { key: 'c.energy_key', where: "c.category='energy' AND c.energy_key IS NOT NULL" },
+  'any-energy': { key: "'all'", where: "c.category='energy'" },
   trainer: { key: 'c.trainer_key', where: 'c.trainer_key IS NOT NULL' },
   set: { key: "c.language || ':' || c.set_id", where: '1 = 1' },
 };
@@ -44,8 +46,17 @@ export async function rankedGroups(
   db: D1Database,
   ownerId: string,
   by: GroupBy,
+  keys?: readonly string[],
 ): Promise<GroupRow[]> {
   const group = GROUP_SQL[by];
+  // Keep (set_id, language) available to the catalogue index. A set id may itself contain ':'.
+  const restriction = !keys
+    ? ''
+    : by === 'set'
+      ? `AND (c.set_id,c.language) IN (
+         SELECT substr(value,instr(value,':')+1), substr(value,1,instr(value,':')-1) FROM json_each(?2)
+       )`
+      : `AND ${group.key} IN (SELECT value FROM json_each(?2))`;
   const result = await db
     .prepare(
       `WITH cards AS (
@@ -56,6 +67,7 @@ export async function rankedGroups(
          FROM catalogue_cards c
          WHERE c.is_active = 1 AND ${group.where}
            AND (c.owner_id IS NULL OR c.owner_id = ?1)
+           ${restriction}
        ), coverage AS (
          SELECT c.group_key, MIN(c.name) AS sample_name, COUNT(*) AS total_cards,
            COUNT(CASE WHEN COALESCE(cc.quantity, 0) > 0 THEN 1 END) AS owned_cards
@@ -90,7 +102,7 @@ export async function rankedGroups(
          ranked.set_code, ranked.low_key, ranked.has_tcgdex_source
        FROM coverage JOIN ranked ON ranked.group_key = coverage.group_key AND ranked.rank = 1`,
     )
-    .bind(ownerId)
+    .bind(ownerId, ...(keys ? [JSON.stringify(keys)] : []))
     .all<GroupRow>();
   return result.results;
 }

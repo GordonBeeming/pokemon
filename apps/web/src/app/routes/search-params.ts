@@ -1,3 +1,4 @@
+import { energyGroupSchema } from '@pokedex/shared';
 import { z } from 'zod';
 
 /**
@@ -80,6 +81,7 @@ const catalogueSearchSchema = z.object({
   region: z.string().min(1).optional(),
   rarity: csv(z.string()).default([]),
   set: csv(z.string()).default([]),
+  energy: energyGroupSchema.optional(),
   artist: z.string().trim().min(1).max(200).optional(),
   // A trainer's Pokémon, by trainer key ("lillie", "teamrocket").
   trainer: z.string().trim().min(1).max(200).optional(),

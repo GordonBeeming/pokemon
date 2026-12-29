@@ -977,7 +977,9 @@ export interface NationalPokedexCoverage {
 export async function listNationalPokedexCoverage(
   db: D1Database,
   ownerId: string,
+  numbers?: readonly number[],
 ): Promise<NationalPokedexCoverage[]> {
+  const restriction = numbers ? `AND c.pokedex_number IN (SELECT value FROM json_each(?2))` : '';
   const result = await db
     .prepare(
       `WITH coverage AS (
@@ -990,6 +992,7 @@ export async function listNationalPokedexCoverage(
          WHERE c.is_active = 1 AND c.category = 'pokemon'
            AND c.pokedex_number BETWEEN 1 AND 1025
            AND (c.owner_id IS NULL OR c.owner_id = ?1)
+           ${restriction}
          GROUP BY c.pokedex_number
        ), ranked AS (
          SELECT c.pokedex_number, c.id, c.name, c.set_name, c.number, c.rarity,
@@ -1012,6 +1015,7 @@ export async function listNationalPokedexCoverage(
          WHERE c.is_active = 1 AND c.category = 'pokemon'
            AND c.pokedex_number BETWEEN 1 AND 1025
            AND (c.owner_id IS NULL OR c.owner_id = ?1)
+           ${restriction}
        ), preferred AS (
          SELECT choice.pokedex_number, card.id, card.name, card.set_name, card.number, card.rarity,
            COALESCE(preferred_set.abbreviation, upper(card.set_id)) AS set_code,
@@ -1029,6 +1033,7 @@ export async function listNationalPokedexCoverage(
          LEFT JOIN art_manifest low ON low.card_id = card.id AND low.variant = 'low'
          LEFT JOIN art_manifest high ON high.card_id = card.id AND high.variant = 'high'
          WHERE choice.owner_id = ?1
+           ${numbers ? 'AND choice.pokedex_number IN (SELECT value FROM json_each(?2))' : ''}
        )
        SELECT coverage.pokedex_number, coverage.total_cards, coverage.owned_cards, coverage.types,
          CASE WHEN preferred.id IS NOT NULL THEN preferred.id ELSE ranked.id END AS id,
@@ -1047,7 +1052,7 @@ export async function listNationalPokedexCoverage(
        LEFT JOIN preferred ON preferred.pokedex_number = coverage.pokedex_number
        ORDER BY coverage.pokedex_number`,
     )
-    .bind(ownerId)
+    .bind(ownerId, ...(numbers ? [JSON.stringify(numbers)] : []))
     .all<{
       pokedex_number: number;
       total_cards: number;

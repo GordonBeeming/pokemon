@@ -14,6 +14,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/pokedex', label: 'Pokédex', icon: 'pokedex', mobileShortcut: true },
   { to: '/binders', label: 'Binders', icon: 'binder', mobileShortcut: true },
   { to: '/wanted', label: 'Wanted', icon: 'star' },
+  { to: '/missing', label: 'Missing', icon: 'magnifier' },
   { to: '/sets', label: 'Sets', icon: 'sets', mobileShortcut: true },
   { to: '/illustrators', label: 'Illustrators', icon: 'illustrator' },
   { to: '/trainer-dex', label: 'Trainer Dex', icon: 'people' },

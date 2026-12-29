@@ -177,3 +177,204 @@ it('uses 48-card pages with no gaps or duplicates', async () => {
   expect(last.nextOffset).toBeNull();
   expect(new Set([...first.entries, ...last.entries].map((e) => e.cardId)).size).toBe(52);
 });
+
+it('uses only matching unplaced wants in the same binder before Pokédex picks and defaults', async () => {
+  const { db, database, binder, other, list } = await setup();
+  const second = await createBinder(db, 'a', 'Second', { kind: '2x2', rows: 2, columns: 2 }, 4);
+  database.exec(`INSERT INTO catalogue_cards(id,name,language,category,set_id,set_name,number,pokedex_number,created_at,updated_at)
+ VALUES('pick','Squirtle','en','pokemon','x','X','2',7,1,1),('want','Squirtle','en','pokemon','y','Y','3',7,1,1);`);
+  for (const [owner, book] of [
+    ['a', binder],
+    ['a', second],
+    ['b', other],
+  ] as const) {
+    await insertBinderEntries(
+      db,
+      owner,
+      book.version.id,
+      { page: 0, row: 0, column: 0 },
+      [{ kind: 'pokemon', pokemonNumber: 7, startsNewPage: false }],
+      book.version.revision,
+    );
+  }
+  const scope = binder.version.binderId;
+  const missing = 'true';
+  expect((await list({ missing, scope })).entries[0]?.card?.id).toBe('squirtle');
+  database.exec(
+    "INSERT INTO species_representatives(owner_id,pokedex_number,card_id,updated_at) VALUES('a',7,'pick',1)",
+  );
+  await setWanted(db, 'a', 'want', null, true);
+  await setWanted(db, 'a', 'want', second.version.binderId, true);
+  await setWanted(db, 'a', 'chikorita', scope, true);
+  const all = await list({ missing });
+  expect(all.total).toBe(2);
+  expect(all.entries.find((e) => e.binderId === scope)).toMatchObject({
+    cardId: null,
+    name: 'Squirtle',
+    card: { id: 'pick' },
+    manual: false,
+  });
+  expect(all.entries.find((e) => e.binderId === second.version.binderId)?.card?.id).toBe('want');
+  await expect(list({ missing, scope: other.version.binderId })).rejects.toMatchObject({
+    code: 'binder_not_found',
+  });
+  expect((await list({ missing, scope: 'general' })).total).toBe(0);
+  database.prepare('UPDATE binders SET active_version_id=NULL WHERE id=?').run(scope);
+  expect((await list({ missing })).total).toBe(1);
+});
+
+it('keeps open, ordered and received copies separate before grouping by target', async () => {
+  const { db, database, binder, list } = await setup();
+  const scope = binder.version.binderId;
+  const exact = {
+    kind: 'exact-card',
+    cardId: cardIdSchema.parse('squirtle'),
+    startsNewPage: false,
+  } as const;
+  const generic = { kind: 'pokemon', pokemonNumber: 7, startsNewPage: false } as const;
+  await insertBinderEntries(
+    db,
+    'a',
+    binder.version.id,
+    { page: 0, row: 0, column: 0 },
+    [exact, exact, exact, exact, generic, generic, { kind: 'reserved', label: 'Divider' }],
+    binder.version.revision,
+  );
+  database
+    .prepare(
+      `UPDATE binder_slots SET assigned_card_id='squirtle' WHERE binder_page_id IN (SELECT id FROM binder_pages WHERE binder_version_id=? AND position=0) AND row_index=0 AND column_index=0`,
+    )
+    .run(binder.version.id);
+  database
+    .prepare(
+      `UPDATE binder_slots SET ordered_card_id='squirtle',ordered_at=2 WHERE binder_page_id IN (SELECT id FROM binder_pages WHERE binder_version_id=? AND position<2) AND row_index=0 AND column_index=1`,
+    )
+    .run(binder.version.id);
+  await setWanted(db, 'a', 'squirtle', scope, true);
+  const criteria = { scope, missing: 'true' };
+  const result = await list(criteria);
+  expect(result.total).toBe(4);
+  expect(new Set(result.entries.map((e) => e.key)).size).toBe(4);
+  const orders = await list({ ...criteria, placement: 'ordered' });
+  expect(orders.total).toBe(2);
+  expect(orders.entries.every((e) => e.orderedCount === 1 && e.card?.id === 'squirtle')).toBe(true);
+  const gaps = await list({ ...criteria, placement: 'not-placed' });
+  expect(gaps.total).toBe(2);
+  expect(gaps.entries.find((e) => e.cardId)).toMatchObject({
+    unfilled: 2,
+    page: 1,
+    card: { id: 'squirtle' },
+  });
+  expect(gaps.entries.find((e) => !e.cardId)).toMatchObject({ unfilled: 1, page: 2 });
+  expect((await list({ scope })).entries[0]).toMatchObject({ placedCount: 1, orderedCount: 2 });
+});
+
+it('returns searchable directory names, representative art and destination keys for generic targets', async () => {
+  const { db, database, binder, list } = await setup();
+  database.exec(`INSERT INTO catalogue_sets(set_id,language,set_name,abbreviation,abbreviation_source,updated_at) VALUES('base','en','Base','BS','tcgdex',1);
+ UPDATE catalogue_cards SET artist='Asako Ito',artist_key='asakoito' WHERE id='squirtle';
+ UPDATE catalogue_cards SET name='Lillie''s Chikorita',trainer_key='lillie' WHERE id='chikorita';`);
+  await insertBinderEntries(
+    db,
+    'a',
+    binder.version.id,
+    { page: 0, row: 0, column: 0 },
+    [
+      { kind: 'illustrator', key: 'asakoito', startsNewPage: false },
+      { kind: 'trainer', key: 'lillie', startsNewPage: false },
+      { kind: 'set', setId: 'base', setLanguage: 'en', startsNewPage: false },
+      { kind: 'energy', key: 'fire', startsNewPage: false },
+    ],
+    binder.version.revision,
+  );
+  const find = async (q: string) => (await list({ missing: 'true', q })).entries;
+  expect(await find('Asako Ito')).toMatchObject([
+    {
+      name: 'Asako Ito',
+      groupKey: 'asakoito',
+      targetKind: 'illustrator',
+      card: { id: 'squirtle' },
+      cardId: null,
+    },
+  ]);
+  expect(await find('Lillie')).toMatchObject([
+    { name: 'Lillie', groupKey: 'lillie', targetKind: 'trainer', card: { id: 'chikorita' } },
+  ]);
+  expect(await find('Base')).toMatchObject([
+    { name: 'Base', setId: 'base', language: 'en', targetKind: 'set', card: { id: 'squirtle' } },
+  ]);
+  expect(await find('Fire Energy')).toMatchObject([
+    { name: 'Fire Energy', groupKey: 'fire', targetKind: 'energy', card: null, page: 1 },
+  ]);
+  database
+    .prepare(
+      `UPDATE binder_slots SET ordered_card_id='squirtle',ordered_at=2
+     WHERE binder_page_id IN (SELECT id FROM binder_pages WHERE binder_version_id=?) AND group_kind='illustrator'`,
+    )
+    .run(binder.version.id);
+  expect(await find('Asako Ito')).toMatchObject([{ cardId: 'squirtle', orderedCount: 1 }]);
+  expect(await find('63')).toMatchObject([{ cardId: 'squirtle' }]);
+});
+
+it('pages species by Pokédex number without dropping entries', async () => {
+  const { db, list } = await setup();
+  const book = await createBinder(db, 'a', 'Species', { kind: '2x2', rows: 2, columns: 2 }, 52);
+  await insertBinderEntries(
+    db,
+    'a',
+    book.version.id,
+    { page: 0, row: 0, column: 0 },
+    Array.from({ length: 52 }, (_, i) => ({
+      kind: 'pokemon' as const,
+      pokemonNumber: i + 1,
+      startsNewPage: false,
+    })),
+    book.version.revision,
+  );
+  const criteria = { missing: 'true', sort: 'pokedex' };
+  const first = await list(criteria);
+  const last = await list({ ...criteria, offset: '48' });
+  expect(first.nextOffset).toBe(48);
+  expect(last.nextOffset).toBeNull();
+  expect([...first.entries, ...last.entries].map((e) => e.pokedexNumber)).toEqual(
+    Array.from({ length: 52 }, (_, i) => i + 1),
+  );
+  expect((await list({ ...criteria, offset: '52' })).total).toBe(52);
+  for (const q of ['7', '007', '#7', '#007']) {
+    expect((await list({ ...criteria, q })).entries).toMatchObject([{ pokedexNumber: 7 }]);
+  }
+});
+
+it('previews energy with a visible representative or a compatible same-binder want', async () => {
+  const { db, database, binder, list } = await setup();
+  database.exec(`INSERT INTO catalogue_cards(id,name,language,category,set_id,set_name,number,number_sort,energy_key,owner_id,created_at,updated_at) VALUES
+ ('private-fire','Fire Energy','en','energy','base','Base','0',0,'fire','b',1,1),
+ ('fire','Fire Energy','en','energy','base','Base','2',2,'fire',NULL,1,1),
+ ('fire-want','Fire Energy','en','energy','base','Base','10',10,'fire',NULL,1,1),
+ ('water','Water Energy','en','energy','base','Base','11',11,'water',NULL,1,1);`);
+  await insertBinderEntries(
+    db,
+    'a',
+    binder.version.id,
+    { page: 0, row: 0, column: 0 },
+    [
+      { kind: 'energy', key: 'fire', startsNewPage: false },
+      { kind: 'energy', key: 'all', startsNewPage: false },
+      { kind: 'exact-card', cardId: cardIdSchema.parse('fire-want'), startsNewPage: false },
+      { kind: 'exact-card', cardId: cardIdSchema.parse('fire'), startsNewPage: false },
+    ],
+    binder.version.revision,
+  );
+  const missing = { missing: 'true', sort: 'set' };
+  const initial = await list(missing);
+  expect(initial.entries.filter((e) => e.cardId).map((e) => e.number)).toEqual(['2', '10']);
+  expect(initial.entries.filter((e) => !e.cardId).map((e) => e.card?.id)).toEqual(['fire', 'fire']);
+  await setWanted(db, 'a', 'water', binder.version.binderId, true);
+  const water = await list(missing);
+  expect(water.entries.find((e) => e.groupKey === 'all')?.card?.id).toBe('water');
+  expect(water.entries.find((e) => e.groupKey === 'fire')?.card?.id).toBe('fire');
+  await setWanted(db, 'a', 'fire-want', binder.version.binderId, true);
+  expect((await list(missing)).entries.find((e) => e.groupKey === 'fire')?.card?.id).toBe(
+    'fire-want',
+  );
+});

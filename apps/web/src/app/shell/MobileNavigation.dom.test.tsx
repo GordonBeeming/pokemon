@@ -60,6 +60,11 @@ it('exposes every desktop destination on mobile, navigates and closes the menu',
   const links = [...document.querySelectorAll<HTMLAnchorElement>('.mobile-navigation a')];
   expect(links.map((a) => a.getAttribute('href'))).toEqual(NAV_ITEMS.map((item) => item.to));
   expect(document.querySelector('.mobile-navigation')?.textContent).toContain('Log out');
+  expect(
+    links.some(
+      (link) => link.getAttribute('href') === '/missing' && link.textContent === 'Missing',
+    ),
+  ).toBe(true);
   const trainer = links.find((a) => a.getAttribute('href') === '/trainer-dex');
   if (!trainer) throw Error('Missing Trainer Dex');
   await step(() => trainer.click());

@@ -6,6 +6,7 @@ import {
   type WantedQuery,
   type CatalogueCardView,
 } from '@pokedex/shared';
+import { listMissing } from './missing';
 import { nowSeconds } from './db';
 import { ApplicationError } from './log';
 import { resolveCatalogueCards } from './catalogue';
@@ -119,6 +120,7 @@ const listing = `WITH pokemon AS (
 )`;
 export async function listWanted(db: D1Database, ownerId: string, query: WantedQuery) {
   await requireBinder(db, ownerId, query.scope);
+  if (query.missing) return listMissing(db, ownerId, query);
   const values = [
     ownerId,
     query.scope,

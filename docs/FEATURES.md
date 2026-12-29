@@ -43,7 +43,7 @@ in the run folder, plus the canvas board (`Home`, `Pokedex`, `Sets`, `CardDetail
 - The full shortages report also loads further rows while scrolling. Binder page-turn controls
   remain available for navigating physical binder pages.
 
-## Binder orders and Wanted
+## Binder orders, Wanted and Missing
 
 - Ordered cards cover their pocket targets while awaiting arrival. They keep the target's
   position and show an Ordered badge without adding an owned copy.
@@ -54,8 +54,15 @@ in the run folder, plus the canvas board (`Home`, `Pokedex`, `Sets`, `CardDetail
   Orders stay attached when targets move, pages are arranged, or a binder draft is cloned.
 - Wishlist mode in a binder adds directly to that binder. Wanted cards open the same side
   inspector used by binders. Their footers show the list name and a subtle Remove control.
-- Galleries and Wanted load 48 cards at a time as you scroll. Wanted's placement filters include On order;
-  wants remain until explicitly removed.
+- A tick beside the list name means the card is placed in that binder. For General, a placement
+  in any binder counts. Cards stay on Wanted until you remove them.
+- Open Missing from the sidebar or More to see gaps across all binders. Open it beside Wanted
+  in a binder to start with just that binder. Use Placement to separate orders from cards
+  you still need to find.
+- An exact target shows the requested printing. For an open target, a matching Wanted card
+  from that binder takes priority over the usual preview. Select a species, illustrator, set, trainer or
+  energy target to browse matching cards. Select the binder name to return to the gap.
+- Galleries, Wanted and Missing load 48 items at a time as you scroll.
 
 ## Shell & navigation
 

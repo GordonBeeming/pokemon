@@ -11,6 +11,7 @@
     "test": "vitest run --config vitest.config.ts",
     "test:integration": "node scripts/verify-api-token-routes.mjs && node scripts/verify-backup-scratch.mjs",
     "e2e": "playwright test",
+    "check:missing": "bash scripts/check-missing.sh",
     "wrangler:types": "wrangler types ./cloudflare-env.d.ts --config wrangler.jsonc --env-file /dev/null",
     "wrangler:types:check": "wrangler types ./cloudflare-env.d.ts --check --config wrangler.jsonc --env-file /dev/null",
     "wrangler:check": "wrangler check startup --config wrangler.jsonc",

@@ -21,6 +21,18 @@ describe('catalogueWireParams', () => {
     expect(params.get('pokedexNumber')).toBe('6');
   });
 
+  it.each(['all', 'fire', 'special'])('sends %s energy separately from card type', (energy) => {
+    const params = catalogueWireParams(catalogueSearch.parse({ energy }));
+    expect(params.get('energy')).toBe(energy);
+    expect(params.has('type')).toBe(false);
+  });
+
+  it('drops invalid energy filters', () => {
+    expect(catalogueWireParams(catalogueSearch.parse({ energy: 'unknown' })).has('energy')).toBe(
+      false,
+    );
+  });
+
   it('omits owned unless the filter is owned or missing', () => {
     expect(catalogueWireParams(catalogueSearch.parse({})).has('owned')).toBe(false);
     expect(catalogueWireParams(catalogueSearch.parse({ owned: 'owned' })).get('owned')).toBe(

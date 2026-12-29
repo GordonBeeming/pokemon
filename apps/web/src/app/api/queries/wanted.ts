@@ -12,8 +12,9 @@ export interface WantedFilters {
   sort: 'name' | 'newest' | 'pokedex' | 'set';
   offset: number;
 }
-export function useWantedList(filters: WantedFilters, enabled = true) {
+export function useWantedList(filters: WantedFilters, enabled = true, missing = false) {
   const criteria = {
+    ...(missing ? { missing: 'true' } : {}),
     scope: filters.scope,
     placement: filters.placement ?? 'all',
     includeUnfilled: filters.includeUnfilled,

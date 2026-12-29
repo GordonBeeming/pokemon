@@ -47,6 +47,7 @@ export function catalogueWireParams(
     | 'sort'
     | 'dex'
     | 'artist'
+    | 'energy'
     | 'trainer'
     | 'character'
   >,
@@ -63,6 +64,7 @@ export function catalogueWireParams(
   if (filters.language) params.set('language', filters.language);
   if (filters.dex !== undefined) params.set('pokedexNumber', String(filters.dex));
   if (filters.artist) params.set('artist', filters.artist);
+  if (filters.energy) params.set('energy', filters.energy);
   if (filters.trainer) params.set('trainer', filters.trainer);
   if (filters.character) params.set('character', filters.character);
   return params;

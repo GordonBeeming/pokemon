@@ -94,6 +94,7 @@ export function useDiscoverSpecies() {
       rememberSpeciesDiscovery(number);
       void queryClient.invalidateQueries({ queryKey: ['catalogue', 'search'] });
       void queryClient.invalidateQueries({ queryKey: queryKeys.pokedex.national() });
+      void queryClient.invalidateQueries({ queryKey: ['wanted', 'list'] });
     },
   });
 }
@@ -111,6 +112,7 @@ export function useSetNationalRepresentative() {
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.pokedex.national() });
+      void queryClient.invalidateQueries({ queryKey: ['wanted', 'list'] });
     },
   });
 }

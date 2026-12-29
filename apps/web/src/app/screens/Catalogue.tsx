@@ -1,6 +1,7 @@
 import { uniqueItems } from '../api/infinite-data';
 import {
   artistKey,
+  energyGroupName,
   TRAINER_CHARACTERS,
   NATIONAL_POKEDEX,
   RARITY_LABELS,
@@ -116,7 +117,9 @@ export function Catalogue({ search }: { search: CatalogueSearch }): ReactElement
     ? trainers.data?.find((entry) => entry.key === search.trainer)
     : undefined;
   const character = TRAINER_CHARACTERS.find((t) => t.key === search.character);
+  const energyLabel = search.energy ? energyGroupName(search.energy) : undefined;
   const contextual =
+    Boolean(energyLabel) ||
     Boolean(character) ||
     Boolean(speciesEntry) ||
     search.set.length === 1 ||
@@ -255,6 +258,7 @@ export function Catalogue({ search }: { search: CatalogueSearch }): ReactElement
       label: `Set: ${setsFacet.data?.find((set) => set.setId === setId)?.setName ?? setId}`,
     })),
     ...(search.region ? [{ key: 'region', label: `Region: ${search.region}` }] : []),
+    ...(energyLabel ? [{ key: 'energy', label: energyLabel }] : []),
     ...(search.artist
       ? [{ key: 'artist', label: search.artist, icon: 'illustrator' as const }]
       : []),
@@ -271,25 +275,19 @@ export function Catalogue({ search }: { search: CatalogueSearch }): ReactElement
         ]
       : []),
   ];
-  const activeFilterCount =
-    search.type.length +
-    search.rarity.length +
-    search.set.length +
-    (search.region ? 1 : 0) +
-    (search.artist ? 1 : 0) +
-    (search.trainer ? 1 : 0) +
-    (search.character ? 1 : 0);
-  // The illustrator is named, not counted: arriving from their tile, the name is the
-  // only sign on a phone of whose cards these are.
+  const activeFilterCount = activeChips.length;
+  // Named filters are displayed separately in the phone summary.
   const countedFilters =
-    activeFilterCount -
-    (search.artist ? 1 : 0) -
-    (search.trainer ? 1 : 0) -
-    (search.character ? 1 : 0);
+    search.type.length + search.rarity.length + search.set.length + (search.region ? 1 : 0);
   const phoneSummary = [
-    search.q ? `“${search.q}”` : search.artist || search.number ? null : 'Search cards',
+    search.q
+      ? `“${search.q}”`
+      : search.artist || search.number || energyLabel
+        ? null
+        : 'Search cards',
     search.number ? `No. ${search.number}` : null,
     search.artist ?? null,
+    energyLabel,
     search.trainer ? (galleryTrainer?.name ?? search.trainer) : null,
     character?.name ?? null,
     search.owned === 'owned' ? 'Owned' : search.owned === 'missing' ? 'Missing' : null,
@@ -300,6 +298,7 @@ export function Catalogue({ search }: { search: CatalogueSearch }): ReactElement
 
   function removeChip(key: string): void {
     if (key === 'region') return updateSearch({ region: undefined });
+    if (key === 'energy') return updateSearch({ energy: undefined });
     if (key === 'artist') return updateSearch({ artist: undefined });
     if (key === 'trainer') return updateSearch({ trainer: undefined });
     if (key === 'character') return updateSearch({ character: undefined });
@@ -415,7 +414,7 @@ export function Catalogue({ search }: { search: CatalogueSearch }): ReactElement
                 ? `${speciesEntry.name} card gallery.`
                 : contextSetName
                   ? `${contextSetName} card gallery.`
-                  : 'Find a physical card.'}
+                  : (energyLabel ?? 'Find a physical card.')}
             </h1>
           )}
           {speciesEntry ? (
@@ -550,6 +549,8 @@ export function Catalogue({ search }: { search: CatalogueSearch }): ReactElement
                     set: [],
                     region: undefined,
                     artist: undefined,
+                    energy: undefined,
+                    character: undefined,
                     trainer: undefined,
                   })
                 }

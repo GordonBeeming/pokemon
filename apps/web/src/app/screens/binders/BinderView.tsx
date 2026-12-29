@@ -1219,20 +1219,7 @@ export function BinderView({
             >
               Activity
             </Link>
-            <Link
-              className="wanted-binder-link"
-              to="/wanted"
-              search={{
-                scope: binderId,
-                includeUnfilled: false,
-                placement: 'all',
-                q: '',
-                sort: 'name',
-                offset: 0,
-              }}
-            >
-              Wanted
-            </Link>
+            <BinderListLinks binderId={binderId} />
             <button type="button" onClick={() => setPanel('manage')}>
               <Icon name="settings" />
               Manage binder
@@ -1372,21 +1359,7 @@ export function BinderView({
             className="binder-scope"
           >
             <div className="binder-sheet">
-              <Link
-                className="wanted-binder-link"
-                to="/wanted"
-                onClick={closePhoneSheet}
-                search={{
-                  scope: binderId,
-                  includeUnfilled: false,
-                  placement: 'all',
-                  q: '',
-                  sort: 'name',
-                  offset: 0,
-                }}
-              >
-                Wanted
-              </Link>
+              <BinderListLinks binderId={binderId} onNavigate={closePhoneSheet} />
               <section className="binder-sheet-section" aria-labelledby="binder-sheet-page">
                 <h3 id="binder-sheet-page">Manage page {pageIndex + 1}</h3>
                 <PageActionList
@@ -2121,4 +2094,29 @@ export function BinderView({
       { page: target, row: 0, column: 0 },
     );
   }
+}
+
+function BinderListLinks({
+  binderId,
+  onNavigate,
+}: {
+  binderId: string;
+  onNavigate?: () => void;
+}): ReactElement {
+  const search = { scope: binderId, placement: 'all', q: '', sort: 'name' } as const;
+  return (
+    <>
+      <Link
+        className="wanted-binder-link"
+        to="/wanted"
+        onClick={onNavigate}
+        search={{ ...search, includeUnfilled: false, offset: 0 }}
+      >
+        Wanted
+      </Link>
+      <Link className="wanted-binder-link" to="/missing" onClick={onNavigate} search={search}>
+        Missing
+      </Link>
+    </>
+  );
 }

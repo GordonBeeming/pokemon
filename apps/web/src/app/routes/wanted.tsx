@@ -30,3 +30,33 @@ export const wantedRoute = createRoute({
     );
   },
 });
+
+const missingSearchSchema = wantedSearchSchema
+  .extend({
+    scope: wantedSearchSchema.shape.scope.refine((scope) => scope !== 'general').catch('all'),
+    placement: z.enum(['all', 'not-placed', 'ordered']).catch('all'),
+    sort: z.enum(['name', 'pokedex', 'set']).catch('name'),
+  })
+  .omit({ includeUnfilled: true, offset: true });
+
+export const missingRoute = createRoute({
+  getParentRoute: () => authedRoute,
+  path: '/missing',
+  validateSearch: (search) => missingSearchSchema.parse(search),
+  component: function MissingRoute() {
+    const navigate = useNavigate();
+    return (
+      <Wanted
+        missing
+        search={{ ...missingRoute.useSearch(), includeUnfilled: false, offset: 0 }}
+        onSearch={(search) =>
+          void navigate({
+            to: '/missing',
+            search: missingSearchSchema.parse(search),
+            replace: true,
+          })
+        }
+      />
+    );
+  },
+});
