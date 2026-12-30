@@ -1,5 +1,6 @@
 import { RARITY_KEYS, RARITY_LABELS } from '@pokedex/shared';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { isPlainLinkClick } from '../ui/link-click';
+import { Link, useNavigate, useRouter } from '@tanstack/react-router';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { Button, Disclosure, DisclosurePanel, Heading } from 'react-aria-components';
 import { useSession } from '../api/queries/session';
@@ -56,6 +57,7 @@ function RarityLegendList(): ReactElement {
 }
 
 export function Sets({ search }: { search: SetsSearch }): ReactElement {
+  const router = useRouter();
   const navigate = useNavigate({ from: '/sets' });
   const session = useSession();
   // `role` is optional (a worker from before multi-user landed omits it entirely),
@@ -103,14 +105,6 @@ export function Sets({ search }: { search: SetsSearch }): ReactElement {
     if (!search.set) return;
     document.getElementById(`set-row-${search.set}`)?.scrollIntoView({ block: 'center' });
   }, [search.set, setCodes.data]);
-
-  function openSet(setId: string, language: string): void {
-    void navigate({ to: '/sets', search: { set: setId }, replace: true });
-    void navigate({
-      to: '/catalogue',
-      search: catalogueSearch.parse({ set: [setId], language }),
-    });
-  }
 
   return (
     <div className="sets-screen">
@@ -193,43 +187,53 @@ export function Sets({ search }: { search: SetsSearch }): ReactElement {
                   id={`set-row-${set.setId}`}
                   className={favorite ? 'set-card set-card-favorite' : 'set-card'}
                 >
-                  <span className="set-preview" aria-hidden="true">
-                    {preview ? (
-                      <img
-                        key={preview}
-                        src={preview}
-                        alt=""
-                        loading="lazy"
-                        onError={(event) => {
-                          event.currentTarget.hidden = true;
-                        }}
-                      />
-                    ) : null}
-                  </span>
-                  {set.code ? (
-                    <span className={clash ? 'set-code set-code-clash' : 'set-code'}>
-                      {set.code}
-                    </span>
-                  ) : (
-                    // What card frames print when a set has no official code.
-                    <span
-                      className="set-code set-code-suggested"
-                      title="No official code; edit to set one"
-                    >
-                      {set.setId.toUpperCase()}
-                      <span className="sr-only"> (no official code)</span>
-                    </span>
-                  )}
-                  <button
-                    type="button"
+                  <Link
                     className="set-row-link"
-                    onClick={() => openSet(set.setId, set.language)}
+                    to="/catalogue"
+                    search={catalogueSearch.parse({ set: [set.setId], language: set.language })}
+                    onClick={(event) => {
+                      if (isPlainLinkClick(event)) {
+                        void navigate({ to: '/sets', search: { set: set.setId }, replace: true });
+                        // Commit the return location before Link pushes the gallery.
+                        router.history.flush();
+                      }
+                    }}
                   >
-                    <span className="set-name">{set.setName}</span>
-                    <span className="set-meta">
-                      {formatReleaseDate(set.releaseDate)} · {set.language.toUpperCase()}
+                    <span className="set-preview" aria-hidden="true">
+                      {preview ? (
+                        <img
+                          key={preview}
+                          src={preview}
+                          alt=""
+                          loading="lazy"
+                          onError={(event) => {
+                            event.currentTarget.hidden = true;
+                          }}
+                        />
+                      ) : null}
                     </span>
-                  </button>
+                    {set.code ? (
+                      <span className={clash ? 'set-code set-code-clash' : 'set-code'}>
+                        {set.code}
+                      </span>
+                    ) : (
+                      // What card frames print when a set has no official code.
+                      <span
+                        className="set-code set-code-suggested"
+                        title="No official code; edit to set one"
+                      >
+                        {set.setId.toUpperCase()}
+                        <span className="sr-only"> (no official code)</span>
+                      </span>
+                    )}
+                    <span className="set-description">
+                      {' '}
+                      <span className="set-name">{set.setName}</span>
+                      <span className="set-meta">
+                        {formatReleaseDate(set.releaseDate)} · {set.language.toUpperCase()}
+                      </span>
+                    </span>{' '}
+                  </Link>
                   {isAdmin ? <SetCodeEditor set={set} clash={clash} /> : null}
                   <button
                     type="button"

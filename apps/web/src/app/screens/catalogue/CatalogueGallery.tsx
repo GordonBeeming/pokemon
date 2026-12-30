@@ -1,4 +1,6 @@
 import type { CatalogueCardView } from '@pokedex/shared';
+import { Link } from '@tanstack/react-router';
+import type { CatalogueSearch } from '../../routes/search-params';
 import type { ReactElement } from 'react';
 import { CardFrame } from '../../cards/CardFrame';
 import { CardFrameSkeleton } from '../../ui/Skeleton';
@@ -22,14 +24,12 @@ export function CatalogueGallery({
   cards,
   total,
   loading,
-  selectedCardId,
-  onOpen,
+  search,
 }: {
   cards: CatalogueCardView[];
   total: number;
   loading: boolean;
-  selectedCardId: string | undefined;
-  onOpen: (cardId: string) => void;
+  search: CatalogueSearch;
 }): ReactElement {
   const first = total === 0 ? 0 : 1;
   const last = Math.min(total, cards.length);
@@ -60,8 +60,15 @@ export function CatalogueGallery({
                 key={card.id}
                 card={toFrameCard(card)}
                 state={owned ? 'owned' : 'unowned'}
-                selected={selectedCardId === card.id}
-                onView={() => onOpen(card.id)}
+                selected={search.card === card.id}
+                renderLink={(props) => (
+                  <Link
+                    {...props}
+                    to="/catalogue"
+                    search={{ ...search, card: card.id }}
+                    resetScroll={false}
+                  />
+                )}
               />
             );
           })}

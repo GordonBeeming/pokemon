@@ -1,5 +1,5 @@
 import type { DashboardStillToFindItem } from '@pokedex/shared';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link } from '@tanstack/react-router';
 import { useRef, useState, type ReactElement } from 'react';
 import { activeShortageCount, useDashboard } from '../api/queries/dashboard';
 import { CardFrame } from '../cards/CardFrame';
@@ -28,18 +28,13 @@ function stillToFindHref(item: DashboardStillToFindItem) {
 
 export function Home({
   search,
-  onOpenCard,
   onCloseCard,
 }: {
   search: HomeSearch;
-  /** Desktop: the shelf's open card lives in Home's own `?card=` search param, so
-   * Back closes the panel instead of leaving Home. */
-  onOpenCard: (cardId: string) => void;
   onCloseCard: () => void;
 }): ReactElement {
   const showPrices = useShowPrices();
   const dashboard = useDashboard();
-  const navigate = useNavigate();
   const isDesktop = useIsDesktop();
   const toast = useToast();
   const [shortagesOpen, setShortagesOpen] = useState(false);
@@ -65,15 +60,6 @@ export function Home({
 
   const data = dashboard.data;
   const shortageTotal = activeShortageCount(data);
-
-  // Gordon: "if you click on a recent card you want to see it... not as if you're
-  // browsing the other full pages" — desktop keeps the shelf's card in Home's own
-  // URL state (a side panel), phone goes to the standalone card route instead of a
-  // panel that would cover the whole screen anyway.
-  function openCard(cardId: string): void {
-    if (isDesktop) onOpenCard(cardId);
-    else void navigate({ to: '/card/$cardId', params: { cardId } });
-  }
 
   function requestCloseCard(): void {
     if (dirtyInspector) {
@@ -156,7 +142,13 @@ export function Home({
                     priceAud: card.price.amountAud,
                   }}
                   state="owned"
-                  onView={() => openCard(card.id)}
+                  renderLink={(props) =>
+                    isDesktop ? (
+                      <Link {...props} to="/" search={{ card: card.id }} />
+                    ) : (
+                      <Link {...props} to="/card/$cardId" params={{ cardId: card.id }} />
+                    )
+                  }
                 />
               ))}
             </div>

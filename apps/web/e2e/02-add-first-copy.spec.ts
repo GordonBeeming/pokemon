@@ -26,7 +26,7 @@ test('a card with 0 copies offers Add first copy, and adding one shows the stepp
     .locator('.catalogue-grid')
     // Name and number, not just the name: a name search lists every printing, and an
     // earlier run can have made another printing of the same card owned.
-    .getByRole('button', {
+    .getByRole('link', {
       name: new RegExp(`^${escapeRegExp(card.name)}, (?:\\S+ · )?${escapeRegExp(card.number)},`),
     })
     .first();

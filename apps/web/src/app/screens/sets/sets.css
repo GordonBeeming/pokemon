@@ -69,7 +69,19 @@
   background: transparent;
   border: 1px dashed var(--line-strong);
 }
-.set-row-link {
+.set-row-link,
+.set-row-link:hover {
+  display: grid;
+  grid-row: 1 / span 2;
+  grid-column: 1 / span 2;
+  grid-template-columns: subgrid;
+  grid-template-rows: subgrid;
+  align-items: center;
+  min-width: 0;
+  text-decoration: none;
+  color: var(--ink);
+}
+.set-description {
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -313,7 +325,7 @@
   grid-row: 1;
   grid-column: 2;
 }
-.set-card .set-row-link {
+.set-card .set-description {
   grid-row: 2;
   grid-column: 2;
 }

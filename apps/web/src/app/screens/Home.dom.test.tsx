@@ -172,19 +172,11 @@ function createTestRouter(content: () => ReactElement) {
   });
 }
 
-function renderHome(props: {
-  card?: string;
-  onOpenCard: (cardId: string) => void;
-  onCloseCard: () => void;
-}): Promise<void> {
+function renderHome(props: { card?: string; onCloseCard: () => void }): Promise<void> {
   const router = createTestRouter(() => (
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
-        <Home
-          search={{ card: props.card }}
-          onOpenCard={props.onOpenCard}
-          onCloseCard={props.onCloseCard}
-        />
+        <Home search={{ card: props.card }} onCloseCard={props.onCloseCard} />
       </ToastProvider>
     </QueryClientProvider>
   ));
@@ -224,7 +216,7 @@ afterEach(async () => {
 describe('Home', () => {
   it('renders the binder-progress and still-to-find column from the dashboard response', async () => {
     stubDesktop(true);
-    await renderHome({ onOpenCard: vi.fn(), onCloseCard: vi.fn() });
+    await renderHome({ onCloseCard: vi.fn() });
     await flushUntil(() => container.textContent?.includes('Kanto') === true);
 
     expect(container.textContent).toContain('2 of 4 covered');
@@ -232,22 +224,16 @@ describe('Home', () => {
     expect(container.querySelector('.progress-fill')?.getAttribute('style')).toContain('50%');
   });
 
-  it("desktop: clicking a shelf card asks the route to open it (Home's own URL state), not the catalogue", async () => {
+  it('links the desktop shelf to the Home inspector', async () => {
     stubDesktop(true);
-    const onOpenCard = vi.fn();
-    await renderHome({ onOpenCard, onCloseCard: vi.fn() });
-    await flushUntil(() => container.textContent?.includes('Bulbasaur') === true);
-
-    const shelfButton = container.querySelector('.shelf-cards button');
-    expect(shelfButton).not.toBeNull();
-    await step(() => (shelfButton as HTMLButtonElement).click());
-
-    expect(onOpenCard).toHaveBeenCalledWith('card-1');
+    await renderHome({ onCloseCard: vi.fn() });
+    await flushUntil(() => container.querySelector('.shelf-cards a') !== null);
+    expect(container.querySelector('.shelf-cards a')?.getAttribute('href')).toBe('/?card=card-1');
   });
 
   it('desktop: opens the card inspector in a side panel when the route reports ?card=', async () => {
     stubDesktop(true);
-    await renderHome({ card: 'card-1', onOpenCard: vi.fn(), onCloseCard: vi.fn() });
+    await renderHome({ card: 'card-1', onCloseCard: vi.fn() });
     // The overlay (react-aria's ModalOverlay) renders through a portal to
     // document.body rather than inside `container`, so this looks at the whole
     // document instead of scoping to the render root the way the other assertions do.
@@ -261,7 +247,7 @@ describe('Home', () => {
   it('desktop: the open card inspector offers "View all {species}", which closes the panel', async () => {
     stubDesktop(true);
     const onCloseCard = vi.fn();
-    await renderHome({ card: 'card-1', onOpenCard: vi.fn(), onCloseCard });
+    await renderHome({ card: 'card-1', onCloseCard });
     await flushUntil(
       () => document.querySelector('.side-panel')?.textContent?.includes('Bulbasaur') === true,
     );
@@ -278,12 +264,12 @@ describe('Home', () => {
 
   it('phone: clicking a shelf card navigates to the standalone card route instead of opening a panel', async () => {
     stubDesktop(false);
-    await renderHome({ onOpenCard: vi.fn(), onCloseCard: vi.fn() });
+    await renderHome({ onCloseCard: vi.fn() });
     await flushUntil(() => container.textContent?.includes('Bulbasaur') === true);
 
-    const shelfButton = container.querySelector('.shelf-cards button');
-    expect(shelfButton).not.toBeNull();
-    await step(() => (shelfButton as HTMLButtonElement).click());
+    const shelfLink = container.querySelector('.shelf-cards a');
+    expect(shelfLink).not.toBeNull();
+    await step(() => (shelfLink as HTMLAnchorElement).click());
     await flushUntil(() => container.textContent?.includes('standalone-card-page'));
 
     expect(document.querySelector('.side-panel')).toBeNull();

@@ -58,6 +58,8 @@
   border-radius: var(--radius-sm);
 }
 .toast-action {
+  display: inline-flex;
+  align-items: center;
   min-height: 2.75rem;
   padding: 0 0.25rem;
   font-weight: 600;

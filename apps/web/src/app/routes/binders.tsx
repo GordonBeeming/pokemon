@@ -72,7 +72,6 @@ export const binderActivityRoute = createRoute({
     const { binderId } = binderActivityRoute.useParams();
     const queryClient = useQueryClient();
     const { returnPage } = binderActivityRoute.useSearch();
-    const navigate = useNavigate();
     const binders = useBinders();
     const binder = binders.data?.find((b) => b.id === binderId);
     if (binders.isPending) return <p role="status">Loading binder…</p>;
@@ -112,7 +111,6 @@ export const binderActivityRoute = createRoute({
           binderId={binderId}
           revision={0}
           onMutation={(result) => applyMutation(queryClient, result)}
-          onOpenCard={(cardId) => void navigate({ to: '/card/$cardId', params: { cardId } })}
         />
       </section>
     );

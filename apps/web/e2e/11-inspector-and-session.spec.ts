@@ -35,7 +35,7 @@ test('a card with a saved note opens showing the note and closes with Escape', a
 
 test('the first ArrowRight after opening a card moves to the next card', async ({ page }) => {
   await page.goto('/catalogue?q=pikachu');
-  const firstCard = page.locator('.catalogue-grid button.card-frame').first();
+  const firstCard = page.locator('.catalogue-grid a.card-frame').first();
   await expect(firstCard).toBeVisible();
   await firstCard.click();
   await expect(page.getByRole('dialog', { name: 'Card' })).toBeVisible();

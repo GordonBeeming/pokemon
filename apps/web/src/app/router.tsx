@@ -43,9 +43,15 @@ export const router = createRouter({
   basepath: APP_BASEPATH,
   defaultPreload: 'intent',
   scrollRestoration: true,
+  // Replacing the Pokédex entry to remember a species changes its history key.
+  // Reuse the saved scroll position when Back returns to that entry.
+  getScrollRestorationKey: ({ state, href }) => state.pokedexScrollKey ?? state.__TSR_key ?? href,
 });
 
 declare module '@tanstack/react-router' {
+  interface HistoryState {
+    pokedexScrollKey?: string;
+  }
   interface Register {
     router: typeof router;
   }

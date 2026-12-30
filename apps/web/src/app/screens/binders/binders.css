@@ -35,6 +35,7 @@ binder page and its tools. Tokens come from theme/tokens.css. */
 .binder-breadcrumb {
   font-size: 0.875rem;
 }
+.binder-breadcrumb-link,
 .binder-breadcrumb a {
   display: inline-flex;
   align-items: center;
@@ -47,6 +48,7 @@ binder page and its tools. Tokens come from theme/tokens.css. */
 } /* Shared buttons for these screens */
 .binder-scope button:not(:where(.card-frame)),
 .binders-library button:not(:where(.card-frame)),
+.binders-library :where(a.binder-tile),
 .binder-panel button:not(:where(.card-frame)) {
   display: inline-flex;
   align-items: center;
@@ -154,6 +156,7 @@ binder page and its tools. Tokens come from theme/tokens.css. */
   min-width: 0;
 }
 .binders-library .binder-tile {
+  text-decoration: none;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -166,6 +169,7 @@ binder page and its tools. Tokens come from theme/tokens.css. */
   border-radius: var(--radius-lg);
 }
 .binders-library .binder-tile:hover {
+  color: var(--ink);
   border-color: var(--accent);
 }
 .binder-tile-name {

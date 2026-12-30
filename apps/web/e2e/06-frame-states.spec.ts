@@ -18,7 +18,7 @@ test('owned cards render solid, unowned cards render pale and dashed', async ({ 
   await page.goto(`/catalogue?q=${encodeURIComponent(missing.name)}&owned=missing`);
   const missingTile = page
     .locator('.catalogue-grid')
-    .getByRole('button', { name: new RegExp(`^${escapeRegExp(missing.name)},`) })
+    .getByRole('link', { name: new RegExp(`^${escapeRegExp(missing.name)},`) })
     .first();
   await expect(missingTile).toBeVisible();
   await expect(missingTile).toHaveCSS('border-style', 'dashed');
@@ -27,7 +27,7 @@ test('owned cards render solid, unowned cards render pale and dashed', async ({ 
   await page.goto(`/catalogue?q=${encodeURIComponent(owned.name)}&owned=owned`);
   const ownedTile = page
     .locator('.catalogue-grid')
-    .getByRole('button', { name: new RegExp(`^${escapeRegExp(owned.name)},`) })
+    .getByRole('link', { name: new RegExp(`^${escapeRegExp(owned.name)},`) })
     .first();
   await expect(ownedTile).toBeVisible();
   await expect(ownedTile).toHaveCSS('border-style', 'solid');

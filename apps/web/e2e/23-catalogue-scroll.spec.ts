@@ -5,7 +5,7 @@ for (const dismissal of ['Escape', 'Close button']) {
     page,
   }) => {
     await page.goto('/catalogue');
-    const card = page.locator('.catalogue-grid button.card-frame').nth(40);
+    const card = page.locator('.catalogue-grid a.card-frame').nth(40);
     await card.scrollIntoViewIfNeeded();
     const originalY = await page.evaluate(() => window.scrollY);
     expect(originalY).toBeGreaterThan(300);

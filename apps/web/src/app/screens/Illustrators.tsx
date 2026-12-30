@@ -1,4 +1,4 @@
-import { useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useMemo, type ReactElement } from 'react';
 import {
   useIllustrators,
@@ -26,10 +26,6 @@ export function Illustrators({ search }: { search: IllustratorsSearch }): ReactE
     void navigate({ search: (prev) => ({ ...prev, ...patch }) });
   }
 
-  function openIllustrator(name: string): void {
-    void navigate({ to: '/catalogue', search: catalogueSearch.parse({ artist: name }) });
-  }
-
   const needle = search.q.trim().toLocaleLowerCase('en-AU');
   const filtered = useMemo(() => {
     const list = (illustrators.data ?? []).filter((entry) =>
@@ -49,10 +45,10 @@ export function Illustrators({ search }: { search: IllustratorsSearch }): ReactE
   function tile(entry: Illustrator): ReactElement {
     return (
       <li key={entry.name} className="illustrator-tile">
-        <button
-          type="button"
+        <Link
           className="illustrator-open"
-          onClick={() => openIllustrator(entry.name)}
+          to="/catalogue"
+          search={catalogueSearch.parse({ artist: entry.name })}
         >
           <CardFrame
             card={{
@@ -71,7 +67,7 @@ export function Illustrators({ search }: { search: IllustratorsSearch }): ReactE
           <span className="illustrator-count">
             {entry.ownedCount.toLocaleString('en-AU')} / {entry.cardCount.toLocaleString('en-AU')}
           </span>
-        </button>
+        </Link>
         <button
           type="button"
           className="illustrator-favorite"

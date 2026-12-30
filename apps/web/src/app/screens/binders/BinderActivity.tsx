@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import { useEffect, useState, type ReactElement } from 'react';
 import type { BinderActivityResult } from '@pokedex/shared';
 import { api } from '../../api/queries/binder-activity';
@@ -17,12 +18,10 @@ function batchTime(seconds: number): string {
 export function BinderActivity({
   binderId,
   revision,
-  onOpenCard,
   onMutation,
 }: {
   binderId: string;
   revision: number;
-  onOpenCard?: (cardId: string) => void;
   onMutation?: (mutation: BinderMutation) => void;
 }): ReactElement {
   const [batch, setBatch] = useState('');
@@ -376,7 +375,13 @@ export function BinderActivity({
                           ? 'owned'
                           : 'unowned'
                     }
-                    onView={event.card && onOpenCard ? () => onOpenCard(event.cardId) : undefined}
+                    renderLink={
+                      event.card
+                        ? (props) => (
+                            <Link {...props} to="/card/$cardId" params={{ cardId: event.cardId }} />
+                          )
+                        : undefined
+                    }
                   />
                   <div className="activity-card-heading">
                     <span className={`activity-kind activity-kind-${event.kind}`}>

@@ -579,13 +579,7 @@ export function Catalogue({ search }: { search: CatalogueSearch }): ReactElement
         </p>
       ) : (
         <div ref={galleryRef}>
-          <CatalogueGallery
-            cards={cards}
-            total={total}
-            loading={galleryLoading}
-            selectedCardId={search.card}
-            onOpen={openCard}
-          />
+          <CatalogueGallery cards={cards} total={total} loading={galleryLoading} search={search} />
         </div>
       )}
       <InfiniteLoader

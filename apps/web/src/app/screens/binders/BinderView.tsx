@@ -910,7 +910,11 @@ export function BinderView({
           icon="binder"
           title="This binder is no longer available"
           description="It may have been deleted in another tab."
-          action={{ label: 'Back to all binders', onSelect: onOpenLibrary }}
+          actionLink={
+            <Link className="binder-breadcrumb-link" to="/binders" activeOptions={{ exact: true }}>
+              Back to all binders
+            </Link>
+          }
         />
       </section>
     );
@@ -1136,15 +1140,9 @@ export function BinderView({
       <header className="binder-header">
         <div className="binder-heading">
           <nav aria-label="Breadcrumb" className="binder-breadcrumb">
-            <a
-              href="#binders"
-              onClick={(event) => {
-                event.preventDefault();
-                onOpenLibrary();
-              }}
-            >
+            <Link to="/binders" activeOptions={{ exact: true }}>
               Back to all binders
-            </a>
+            </Link>
           </nav>
           <h1 id="binder-heading">{binder.name}</h1>
           {/* The pager sits under the pages, so the header keeps a quiet read-only

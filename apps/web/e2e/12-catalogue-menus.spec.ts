@@ -19,7 +19,7 @@ test('the catalogue opens on its bar and cards, with copy and bulk tools behind 
   await expect(copyMenu).toHaveCount(0);
   const toast = page.locator('.toast').filter({ hasText: /cards copied\./ });
   await expect(toast).toBeVisible();
-  await toast.getByRole('button', { name: 'Open binders' }).click();
+  await toast.getByRole('link', { name: 'Open binders' }).click();
   await expect(page).toHaveURL(/\/binders$/);
 });
 
@@ -61,7 +61,7 @@ test('Settings adds a custom card, which the catalogue then finds by name', asyn
   await expect(page.getByLabel('Card name')).toHaveValue('');
 
   await page.goto(`/catalogue?q=${encodeURIComponent(name)}`);
-  await expect(page.locator('.catalogue-grid button.card-frame').first()).toBeVisible();
+  await expect(page.locator('.catalogue-grid a.card-frame').first()).toBeVisible();
 });
 
 test('a card number box narrows a name search to one printing', async ({ page }) => {

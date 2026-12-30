@@ -13,9 +13,6 @@ export const indexRoute = createRoute({
     return (
       <Home
         search={search}
-        onOpenCard={(cardId) =>
-          void navigate({ to: '/', search: (prev) => ({ ...prev, card: cardId }) })
-        }
         onCloseCard={() =>
           void navigate({ to: '/', search: (prev) => ({ ...prev, card: undefined }) })
         }

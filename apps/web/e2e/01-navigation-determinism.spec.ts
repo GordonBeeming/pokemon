@@ -52,7 +52,7 @@ test('navigation is deterministic across leave/return, back, and reload', async 
     exact: true,
   });
   await expect(nextPage).toBeVisible({ timeout: 10_000 });
-  const firstCard = page.locator('.catalogue-grid button.card-frame').first();
+  const firstCard = page.locator('.catalogue-grid a.card-frame').first();
   const page1FirstLabel = await firstCard.getAttribute('aria-label');
   await nextPage.click();
   await expect(status).toHaveText(new RegExp(`^Showing 51 to 100 of ${total} cards\\.$`));
@@ -118,7 +118,7 @@ test('navigation is deterministic across leave/return, back, and reload', async 
   await expect(status).toHaveText(new RegExp(`^Showing 51 to 100 of ${total} cards\\.$`), {
     timeout: 20_000,
   });
-  await expect(page.locator('.catalogue-grid button.card-frame').first()).toHaveAttribute(
+  await expect(page.locator('.catalogue-grid a.card-frame').first()).toHaveAttribute(
     'aria-label',
     openedCardLabel ?? '',
   );
@@ -129,7 +129,7 @@ test('navigation is deterministic across leave/return, back, and reload', async 
   await expectCatalogueQuery(page, 'e');
   await expect(page.getByRole('dialog', { name: 'Card' })).toBeVisible();
   await expect(status).toHaveText(new RegExp(`^Showing 51 to 100 of ${total} cards\\.$`));
-  await expect(page.locator('.catalogue-grid button.card-frame').first()).toHaveAttribute(
+  await expect(page.locator('.catalogue-grid a.card-frame').first()).toHaveAttribute(
     'aria-label',
     openedCardLabel ?? '',
   );
@@ -147,7 +147,7 @@ test('pagination text and the grid agree on which page is showing', async ({ pag
   await page.goto('/catalogue?q=e&rarity=%5B%22C%22%5D');
   const status = page.locator('.catalogue-gallery .live-status');
   await expect(status).toHaveText(/^Showing 1 to 50 of \d+ cards\.$/);
-  const firstCard = page.locator('.catalogue-grid button.card-frame').first();
+  const firstCard = page.locator('.catalogue-grid a.card-frame').first();
   const page1Label = await firstCard.getAttribute('aria-label');
 
   await page

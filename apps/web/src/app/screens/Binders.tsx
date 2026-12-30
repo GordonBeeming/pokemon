@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import type { BinderLayout } from '@pokedex/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState, type ReactElement } from 'react';
@@ -251,10 +252,11 @@ export function Binders({
                 : 0;
             return (
               <li key={binder.id}>
-                <button
-                  type="button"
+                <Link
                   className="binder-tile"
-                  onClick={() => onOpenBinder(binder.id)}
+                  to="/binders/$binderId"
+                  params={{ binderId: binder.id }}
+                  search={{ page: 1, q: '' }}
                 >
                   <span className="binder-tile-name">
                     <Icon name="binder" />
@@ -286,7 +288,7 @@ export function Binders({
                   {!binder.activeVersionId ? (
                     <span className="binder-tile-badge">Archived · read-only</span>
                   ) : null}
-                </button>
+                </Link>
               </li>
             );
           })}

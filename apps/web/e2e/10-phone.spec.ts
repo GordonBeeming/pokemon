@@ -73,7 +73,7 @@ test('the catalogue opens to its cards with search and filters behind a summary 
   await expect(pill).toHaveAttribute('aria-expanded', 'false');
   await expect(pill).toContainText('“pikachu” · Missing');
   await expect(page.getByLabel('Search')).toHaveCount(0);
-  await expect(page.locator('.catalogue-grid button.card-frame').first()).toBeVisible();
+  await expect(page.locator('.catalogue-grid a.card-frame').first()).toBeVisible();
 
   await pill.tap();
   await expect(page.getByLabel('Search')).toHaveValue('pikachu');

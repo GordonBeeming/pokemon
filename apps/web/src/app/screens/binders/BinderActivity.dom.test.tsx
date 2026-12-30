@@ -1,10 +1,17 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { cardIdSchema, type BinderActivityResult } from '@pokedex/shared';
 import { BinderActivity } from './BinderActivity';
 import { PriceVisibilityContextForTests } from '../../cards/PriceVisibility';
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ params, children, ...props }: { params: { cardId: string }; children: ReactNode }) => (
+    <a {...props} href={'/card/' + params.cardId}>
+      {children}
+    </a>
+  ),
+}));
 const mocks = vi.hoisted(() => ({
   read: vi.fn<
     (id: string, query: URLSearchParams, signal?: AbortSignal) => Promise<BinderActivityResult>
@@ -210,11 +217,10 @@ it.each([
 ])('uses standard interactive card chrome with pocket details at %ix%i', async (width, height) => {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
-  const onOpenCard = vi.fn();
-  act(() => root.render(<BinderActivity binderId="b" revision={1} onOpenCard={onOpenCard} />));
+  act(() => root.render(<BinderActivity binderId="b" revision={1} />));
   await settle();
   const tile = container.querySelector('.binder-activity-grid li');
-  const frame = tile?.querySelector<HTMLButtonElement>('button.card-frame');
+  const frame = tile?.querySelector<HTMLAnchorElement>('a.card-frame');
   expect(frame).not.toBeNull();
   expect(frame?.classList.contains('card-frame-raw')).toBe(false);
   expect(frame?.textContent).toContain('#007');
@@ -227,8 +233,7 @@ it.each([
   expect(tile?.textContent).toContain('Added');
   expect(tile?.textContent).not.toContain('AEST');
   expect(tile?.textContent).not.toContain('V1');
-  act(() => frame?.click());
-  expect(onOpenCard).toHaveBeenCalledWith('squirtle');
+  expect(frame?.getAttribute('href')).toBe('/card/squirtle');
 });
 
 it('respects the standard hidden-price setting', async () => {

@@ -61,6 +61,13 @@ export interface CardFrameProps {
   /** false renders raw art only (still at the 245:337 aspect ratio) with no chrome. */
   frame?: boolean;
   size?: number | string;
+  /** Route destinations supply a typed router link. Local actions remain buttons. */
+  renderLink?: (props: {
+    className: string;
+    style: CSSProperties;
+    'aria-label': string;
+    children: ReactElement;
+  }) => ReactElement;
   onView?: () => void;
   selected?: boolean;
   /** The card inspector always shows full colour, even for a card that isn't owned. */
@@ -80,6 +87,7 @@ export function CardFrame({
   variant = 'card',
   frame = true,
   size = '100%',
+  renderLink,
   onView,
   selected = false,
   forceSolid = false,
@@ -244,13 +252,21 @@ export function CardFrame({
     .filter(Boolean)
     .join(' ');
 
+  const face = (
+    <>
+      {content}
+      {state === 'ordered' ? <span className="card-frame-order-badge">Ordered</span> : null}
+    </>
+  );
+  if (renderLink)
+    return renderLink({ className: classes, style, 'aria-label': ariaLabel, children: face });
+
   // A card with no onView is display-only (e.g. a filled binder pocket rendered for
   // print/export); it shouldn't sit in the tab order or read as a button.
   if (!onView)
     return (
       <div className={classes} style={style} aria-label={ariaLabel} role="img">
-        {content}
-        {state === 'ordered' ? <span className="card-frame-order-badge">Ordered</span> : null}
+        {face}
       </div>
     );
 
@@ -263,8 +279,7 @@ export function CardFrame({
       aria-label={ariaLabel}
       aria-pressed={selected}
     >
-      {content}
-      {state === 'ordered' ? <span className="card-frame-order-badge">Ordered</span> : null}
+      {face}
     </button>
   );
 }

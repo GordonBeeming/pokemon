@@ -15,12 +15,24 @@ vi.mock('../api/queries/pokedex', () => ({
       representative: null,
     })),
   }),
-  useDiscoverSpecies: () => ({ mutate: vi.fn() }),
-  recentlyDiscoveredSpecies: () => true,
 }));
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn(),
-  Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
+  useRouter: () => ({ history: { flush: vi.fn() } }),
+  Link: ({
+    children,
+    to,
+    search,
+    ...props
+  }: {
+    children: ReactNode;
+    to: string;
+    search: { dex?: number };
+  }) => (
+    <a {...props} href={search?.dex ? to + '?dex=' + search.dex : to}>
+      {children}
+    </a>
+  ),
 }));
 let root: Root, container: HTMLDivElement, client: QueryClient;
 beforeEach(() => {
@@ -82,7 +94,7 @@ it('starts a region row once and keeps its divider stable as infinite loading cr
 it('groups sparse ownership matches and omits empty regions', async () => {
   await render({ filter: 'owned' });
   expect(headings()).toEqual(['Kanto', 'Johto', 'Hoenn']);
-  expect(container.querySelectorAll('.pokedex-grid button')).toHaveLength(3);
+  expect(container.querySelectorAll('.pokedex-grid a')).toHaveLength(3);
 });
 it('keeps a selected region headed and shows no orphan headings for an empty search', async () => {
   await render({ region: 'Johto' });
@@ -95,4 +107,12 @@ it('keeps a selected region headed and shows no orphan headings for an empty sea
   await render({ q: 'zzzzzz' });
   expect(headings()).toEqual([]);
   expect(container.textContent).toContain('No Pokémon match these filters.');
+});
+
+it('links each species to its own gallery including entries without artwork', async () => {
+  await render({ filter: 'owned' });
+  expect(
+    [...container.querySelectorAll('.pokedex-grid a')].map((a) => a.getAttribute('href')),
+  ).toEqual(['/catalogue?dex=151', '/catalogue?dex=152', '/catalogue?dex=252']);
+  expect(container.querySelector('.pokedex-grid button')).toBeNull();
 });

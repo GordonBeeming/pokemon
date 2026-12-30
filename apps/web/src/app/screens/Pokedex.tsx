@@ -6,14 +6,10 @@ import {
   type NationalPokedexEntry,
   POKEMON_DISCOVERY_CATEGORIES,
 } from '@pokedex/shared';
-import { Link, useNavigate } from '@tanstack/react-router';
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import {
-  recentlyDiscoveredSpecies,
-  useDiscoverSpecies,
-  useNationalPokedex,
-  type NationalPokedexCoverage,
-} from '../api/queries/pokedex';
+import { Link, useNavigate, useRouter } from '@tanstack/react-router';
+import { Fragment, useEffect, useMemo, useRef, type ReactElement } from 'react';
+import { useNationalPokedex, type NationalPokedexCoverage } from '../api/queries/pokedex';
+import { isPlainLinkClick } from '../ui/link-click';
 import { CardFrame } from '../cards/CardFrame';
 import {
   catalogueSearch,
@@ -46,10 +42,9 @@ function matches(
 const ALL_REGIONS = 'all';
 
 export function Pokedex({ search }: { search: PokedexSearch }): ReactElement {
+  const router = useRouter();
   const navigate = useNavigate({ from: '/pokedex' });
   const coverage = useNationalPokedex();
-  const discover = useDiscoverSpecies();
-  const [pendingNumber, setPendingNumber] = useState<number | null>(null);
   const list = useRef<HTMLDivElement>(null);
 
   const coverageByNumber = useMemo(
@@ -64,9 +59,7 @@ export function Pokedex({ search }: { search: PokedexSearch }): ReactElement {
     if (focusedNumber !== undefined)
       requestAnimationFrame(() => {
         document
-          .querySelector<HTMLButtonElement>(
-            `.pokedex-grid button[aria-label*="Pokédex ${formatDexNumber(focusedNumber)}"]`,
-          )
+          .querySelector<HTMLAnchorElement>(`.pokedex-grid a[data-dex="${focusedNumber}"]`)
           ?.focus({ preventScroll: true });
       });
     // Runs once the data that makes the grid tall enough to scroll into exists —
@@ -121,27 +114,6 @@ export function Pokedex({ search }: { search: PokedexSearch }): ReactElement {
     JSON.stringify(['pokedex', search.q, search.filter, search.region]),
   );
   const visible = windowed.items;
-
-  function openSpecies(entry: NationalPokedexEntry): void {
-    if (pendingNumber !== null) return;
-    if (!recentlyDiscoveredSpecies(entry.number)) {
-      setPendingNumber(entry.number);
-      discover.mutate(
-        { number: entry.number, name: entry.name },
-        { onSettled: () => setPendingNumber(null) },
-      );
-    }
-    // Replaces (not pushes) this screen's own history entry so a single Back from
-    // Catalogue restores the focused tile, rather than bouncing through an
-    // intermediate entry — the focused tile survives leaving and returning.
-    void navigate({
-      to: '/pokedex',
-      search: { ...search, dex: entry.number },
-      replace: true,
-      resetScroll: false,
-    });
-    void navigate({ to: '/catalogue', search: catalogueSearch.parse({ dex: entry.number }) });
-  }
 
   return (
     <div className="pokedex-screen">
@@ -246,8 +218,29 @@ export function Pokedex({ search }: { search: PokedexSearch }): ReactElement {
                   }
                   variant={representative ? 'card' : 'any'}
                   state={owned ? 'owned' : 'unowned'}
-                  onView={() => openSpecies(entry)}
-                  className={pendingNumber === entry.number ? 'pokedex-tile-pending' : undefined}
+                  renderLink={(props) => (
+                    <Link
+                      {...props}
+                      data-dex={entry.number}
+                      to="/catalogue"
+                      search={catalogueSearch.parse({ dex: entry.number })}
+                      onClick={(event) => {
+                        if (isPlainLinkClick(event)) {
+                          void navigate({
+                            to: '/pokedex',
+                            search: { ...search, dex: entry.number },
+                            state: (prev) => ({
+                              pokedexScrollKey: prev.pokedexScrollKey ?? prev.__TSR_key,
+                            }),
+                            replace: true,
+                            resetScroll: false,
+                          });
+                          // Commit the return location before Link pushes the gallery.
+                          router.history.flush();
+                        }
+                      }}
+                    />
+                  )}
                 />
               </Fragment>
             );

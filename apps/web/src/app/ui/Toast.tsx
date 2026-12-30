@@ -1,4 +1,4 @@
-import { useRouterState } from '@tanstack/react-router';
+import { Link, useRouterState } from '@tanstack/react-router';
 import {
   createContext,
   useCallback,
@@ -11,6 +11,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
+import { isPlainLinkClick } from './link-click';
 import { Icon } from './icons';
 import './Toast.css';
 
@@ -60,10 +61,7 @@ export function useRouteAnnounce(): Announce {
 // region above, a toast is allowed to outlive the route it was raised from — the
 // user asked for the confirmation, not the screen.
 
-export interface ToastAction {
-  label: string;
-  onSelect: () => void;
-}
+export type ToastAction = { label: string } & ({ onSelect: () => void } | { to: '/binders' });
 export interface ToastEntry {
   id: number;
   kind: 'success' | 'error';
@@ -203,16 +201,28 @@ function ToastList({
             {toast.action ? (
               <>
                 {' '}
-                <button
-                  type="button"
-                  className="toast-action"
-                  onClick={() => {
-                    dismiss(toast.id);
-                    toast.action?.onSelect();
-                  }}
-                >
-                  {toast.action.label}
-                </button>
+                {'to' in toast.action ? (
+                  <Link
+                    className="toast-action"
+                    to={toast.action.to}
+                    onClick={(event) => {
+                      if (isPlainLinkClick(event)) dismiss(toast.id);
+                    }}
+                  >
+                    {toast.action.label}
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    className="toast-action"
+                    onClick={() => {
+                      dismiss(toast.id);
+                      if (toast.action && 'onSelect' in toast.action) toast.action.onSelect();
+                    }}
+                  >
+                    {toast.action.label}
+                  </button>
+                )}
               </>
             ) : null}
           </span>

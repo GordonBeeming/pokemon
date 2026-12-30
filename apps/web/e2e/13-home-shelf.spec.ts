@@ -21,7 +21,7 @@ test('desktop: clicking a recently added shelf card opens the card inspector ove
   if (!first) return;
 
   await page.goto('/');
-  await page.locator('.shelf-cards button').first().click();
+  await page.locator('.shelf-cards a.card-frame').first().click();
 
   const dialog = page.getByRole('dialog', { name: 'Card' });
   await expect(dialog).toBeVisible();
@@ -45,7 +45,7 @@ test('desktop: "View all {species}" closes the inspector and goes to the catalog
   if (!first) return;
 
   await page.goto('/');
-  await page.locator('.shelf-cards button').first().click();
+  await page.locator('.shelf-cards a.card-frame').first().click();
   const dialog = page.getByRole('dialog', { name: 'Card' });
   await expect(dialog).toBeVisible();
 
@@ -67,7 +67,7 @@ test('phone: clicking a recently added shelf card goes to the standalone card ro
   if (!first) return;
 
   await page.goto('/');
-  await page.locator('.shelf-cards button').first().tap();
+  await page.locator('.shelf-cards a.card-frame').first().tap();
 
   await expect(page).toHaveURL(new RegExp(`/card/${first.id}$`));
   await expect(page.getByRole('dialog', { name: 'Card' })).toHaveCount(0);

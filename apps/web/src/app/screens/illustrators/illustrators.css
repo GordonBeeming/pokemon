@@ -56,7 +56,10 @@
   position: relative;
   min-width: 0;
 }
-.illustrator-open {
+.illustrator-open,
+.illustrator-open:hover {
+  color: inherit;
+  text-decoration: none;
   display: flex;
   flex-direction: column;
   width: 100%;

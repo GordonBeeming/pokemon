@@ -1,5 +1,4 @@
 import type { CatalogueCardView } from '@pokedex/shared';
-import { useNavigate } from '@tanstack/react-router';
 import { useState, type ReactElement } from 'react';
 import { CATALOGUE_BULK_CAP, collectAllMatchingCards } from '../../api/queries/catalogue';
 import type { CatalogueSearch } from '../../routes/search-params';
@@ -69,10 +68,9 @@ function CopyItems({
   onCopying: (copying: boolean) => void;
 }): ReactElement {
   const action = useOverlayAction();
-  const navigate = useNavigate();
   const overCap = total > CATALOGUE_BULK_CAP;
   const bulkDisabled = busy || copying || total === 0 || overCap;
-  const openBinders = { label: 'Open binders', onSelect: () => void navigate({ to: '/binders' }) };
+  const openBinders = { label: 'Open binders', to: '/binders' as const };
   const copied = (count: number): string =>
     `${count.toLocaleString('en-AU')} ${count === 1 ? 'card' : 'cards'} copied.`;
 
