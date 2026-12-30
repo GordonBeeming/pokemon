@@ -177,9 +177,18 @@
   font-size: 0.875rem;
   color: var(--muted);
 }
-.binder-row-detail button {
-  height: 2.75rem;
-  padding: 0 1rem;
+.binder-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.binder-row-actions button {
+  flex: 1 1 5.5rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.5rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
   font-weight: 600;
   color: #ffffff;
   background: var(--accent);

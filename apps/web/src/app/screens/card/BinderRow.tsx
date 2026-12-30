@@ -146,17 +146,6 @@ export function BinderRow({
       </button>
       {open ? (
         <div className="binder-row-detail">
-          {statusActions.map(({ slot, status, label }) => (
-            <button
-              key={slot.slotId}
-              type="button"
-              className="binder-order-button"
-              disabled={placing || place.isPending || !binders.data}
-              onClick={() => void confirmPlace(status, slot)}
-            >
-              {label} · Page {slot.page + 1}, pocket {slot.pocketIndex + 1}
-            </button>
-          ))}
           {destination.kind === 'full' ? (
             <>
               <p>Binder is full — there's no empty pocket left to place this card.</p>
@@ -169,37 +158,54 @@ export function BinderRow({
               </Link>
             </>
           ) : (
-            <>
-              <p>
-                {hasOrders
-                  ? `New order goes to page ${destination.slot.page + 1}, pocket ${destination.slot.pocketIndex + 1}.`
-                  : destination.kind === 'next'
-                    ? `Place in the waiting target — page ${destination.slot.page + 1}, pocket ${destination.slot.pocketIndex + 1}.`
-                    : `Add at the end — page ${destination.slot.page + 1}, pocket ${destination.slot.pocketIndex + 1}. This becomes a new exact target for this printing.`}
-              </p>
-              {!hasOrders ? (
-                <button
-                  type="button"
-                  onClick={() => void confirmPlace('place')}
-                  disabled={placing || place.isPending || !binders.data}
-                >
-                  {placing || place.isPending
-                    ? 'Placing…'
-                    : looseCopies === 0
-                      ? 'Add a copy and place'
-                      : 'Place here'}
-                </button>
-              ) : null}
-              <button
-                className="binder-order-button"
-                type="button"
-                disabled={placing || place.isPending || !binders.data}
-                onClick={() => void confirmPlace('add-order')}
-              >
-                Add ordered copy
-              </button>
-            </>
+            <p>
+              {hasOrders
+                ? `New order goes to page ${destination.slot.page + 1}, pocket ${destination.slot.pocketIndex + 1}.`
+                : destination.kind === 'next'
+                  ? `Place in the waiting target — page ${destination.slot.page + 1}, pocket ${destination.slot.pocketIndex + 1}.`
+                  : `Add at the end — page ${destination.slot.page + 1}, pocket ${destination.slot.pocketIndex + 1}. This becomes a new exact target for this printing.`}
+            </p>
           )}
+          {destination.kind !== 'full' || statusActions.length > 0 ? (
+            <div className="binder-row-actions">
+              {destination.kind !== 'full' ? (
+                <>
+                  {!hasOrders ? (
+                    <button
+                      type="button"
+                      onClick={() => void confirmPlace('place')}
+                      disabled={placing || place.isPending || !binders.data}
+                    >
+                      {placing || place.isPending
+                        ? 'Placing…'
+                        : looseCopies === 0
+                          ? 'Add a copy and place'
+                          : 'Place here'}
+                    </button>
+                  ) : null}
+                  <button
+                    className="binder-order-button"
+                    type="button"
+                    disabled={placing || place.isPending || !binders.data}
+                    onClick={() => void confirmPlace('add-order')}
+                  >
+                    Add ordered copy
+                  </button>
+                </>
+              ) : null}
+              {statusActions.map(({ slot, status, label }) => (
+                <button
+                  key={slot.slotId}
+                  type="button"
+                  className="binder-order-button"
+                  disabled={placing || place.isPending || !binders.data}
+                  onClick={() => void confirmPlace(status, slot)}
+                >
+                  {label} · Page {slot.page + 1}, pocket {slot.pocketIndex + 1}
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>
