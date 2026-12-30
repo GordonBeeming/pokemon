@@ -2094,6 +2094,9 @@ export function BinderView({
           binderApi.remove(binderId, binder.name).then(() => {
             queryClient.removeQueries({ queryKey: ['binders', 'version', versionId] });
             void queryClient.invalidateQueries({ queryKey: queryKeys.binders.list() });
+            void queryClient.invalidateQueries({ queryKey: ['catalogue'] });
+            void queryClient.invalidateQueries({ queryKey: ['wanted', 'list'] });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.binders.orders() });
             // Only leave if this binder is still the one on screen; if Gordon opened
             // another binder meanwhile this component is gone and nothing navigates.
             if (mountedRef.current) onOpenLibrary();

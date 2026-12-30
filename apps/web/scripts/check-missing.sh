@@ -2,7 +2,7 @@
 # Run against a signed-in local Browser.app page in the project profile.
 # Usage: bash scripts/check-missing.sh <page-id> <binder-id>
 # The binder needs an exact gap plus species, illustrator, set and energy gaps.
-# Include an order and at least one open target.
+# Include an ordered pocket to verify its exclusion from Missing.
 # Wanted needs an illustrated card and a placed mark. This check makes no writes.
 set -euo pipefail
 page=${1:?Browser.app page id required}
@@ -63,7 +63,7 @@ flow=$(cat <<'JS'
   fits()
   for (const el of document.querySelectorAll('.wanted-filters input,.wanted-filters select')) await reachable(el)
   async function checkSort() {
-    const sort = document.querySelectorAll('.wanted-filters select')[2]
+    const sort = Array.from(document.querySelectorAll('.wanted-filters select')).at(-1)
     const expected = location.pathname === '/wanted' ? 'pokedex' : 'binder'
     check(sort.value === expected, 'Unexpected default sort')
     const snapshot = () => [...document.querySelectorAll('.wanted-item')].map(el => el.innerText).join('|')
@@ -87,20 +87,8 @@ flow=$(cat <<'JS'
   await until(() => visible('.wanted-empty'))
   await search('')
   await until(() => visible('.wanted-item'))
-  const placement = document.querySelectorAll('.wanted-filters select')[1]
-  const items = () => document.querySelectorAll('.wanted-item').length
-  const orders = () => document.querySelectorAll('.wanted-item .card-frame-order-badge').length
-  const initial = items()
-  const incoming = orders()
-  check(incoming && initial > incoming, 'Fixture needs both orders and open targets')
-  for (const value of ['ordered','not-placed','all']) {
-    placement.value = value
-    placement.dispatchEvent(new Event('change',{bubbles:true}))
-    await until(() => new URL(location.href).searchParams.get('placement') === value)
-    const count = value === 'ordered' ? incoming : value === 'all' ? initial : initial - incoming
-    await until(() => items() === count && orders() === (value === 'not-placed' ? 0 : incoming))
-    fits()
-  }
+  check(document.querySelectorAll(filters + 'select').length === 2, 'Unexpected Placement filter')
+  check(!visible('.wanted-item .card-frame-order-badge'), 'An ordered copy appears in Missing')
   const links = [...document.querySelectorAll('a.missing-target')]
   for (const key of ['dex','artist','set','energy']) {
     const target = links.find(el => {

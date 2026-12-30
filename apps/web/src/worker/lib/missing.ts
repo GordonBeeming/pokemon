@@ -16,7 +16,7 @@ const activePockets = `
  FROM binders b
  JOIN binder_pages p ON p.binder_version_id=b.active_version_id
  JOIN binder_slots s ON s.binder_page_id=p.id
- WHERE b.owner_id=?1 AND (?2='all' OR b.id=?2) AND s.assigned_card_id IS NULL`;
+ WHERE b.owner_id=?1 AND (?2='all' OR b.id=?2) AND s.assigned_card_id IS NULL AND s.ordered_card_id IS NULL`;
 
 // Resolve names before applying search and pagination, including trainer aliases and
 // alternate spellings that only the shared TypeScript normalisers understand.
@@ -55,42 +55,39 @@ const speciesNames = JSON.stringify(NATIONAL_POKEDEX.map((p) => p.name));
 // A received copy in a different pocket must never hide a gap. Filter the
 // physical pockets first, then count identical targets within each binder.
 // The pocket address uses the same 20 × 20 stride as Activity.
-// Include the incoming printing in the key so it cannot absorb an open gap.
 const listing = `WITH gaps AS (
  SELECT b.id AS binderId, b.name AS binderName, min(p.position)+1 AS page,
    b.updated_at AS binderUpdated, min(p.position*400+s.row_index*20+s.column_index) AS pocket,
    json_array(b.id,s.entry_kind,s.card_id,s.pokemon_number,s.set_id,s.set_language,
-     s.group_kind,s.group_key,s.energy_group,s.ordered_card_id) AS key,
+     s.group_kind,s.group_key,s.energy_group) AS key,
    CASE WHEN s.set_id IS NOT NULL THEN 'set' WHEN s.energy_group IS NOT NULL THEN 'energy'
         ELSE coalesce(s.group_kind,s.entry_kind) END AS targetKind,
-   coalesce(s.ordered_card_id,s.card_id) AS cardId,s.pokemon_number,s.set_id,
+   s.card_id AS cardId,s.pokemon_number,s.set_id,
    s.set_language,coalesce(s.group_key,s.energy_group) AS groupKey,
-   count(*) AS unfilled,count(s.ordered_card_id) AS orderedCount
+   count(*) AS unfilled
  ${activePockets}
    AND (s.entry_kind IN ('pokemon','exact-card') OR s.set_id IS NOT NULL OR s.group_kind IS NOT NULL OR s.energy_group IS NOT NULL)
-   AND (?3='all' OR (?3='ordered' AND s.ordered_card_id IS NOT NULL)
-        OR (?3='not-placed' AND s.ordered_card_id IS NULL))
  GROUP BY key
 ), targets AS (
- SELECT g.binderUpdated,g.pocket,g.key,g.binderId,g.binderName,g.page,g.cardId,CASE WHEN g.cardId IS NOT NULL THEN 'exact-card' ELSE g.targetKind END AS targetKind,g.unfilled,g.orderedCount,g.groupKey,
+ SELECT g.binderUpdated,g.pocket,g.key,g.binderId,g.binderName,g.page,g.cardId,CASE WHEN g.cardId IS NOT NULL THEN 'exact-card' ELSE g.targetKind END AS targetKind,g.unfilled,g.groupKey,
    coalesce(c.pokedex_number,g.pokemon_number) AS pokedexNumber,
    coalesce(c.set_id,g.set_id) AS setId,coalesce(c.language,g.set_language) AS language,
    c.number,c.number_sort,coalesce(cc.quantity,0) AS ownedQuantity,
    coalesce(c.set_name,m.set_name,(SELECT min(sc.set_name) FROM catalogue_cards sc
      WHERE g.set_id IS NOT NULL AND sc.set_id=g.set_id AND sc.language=g.set_language
        AND (sc.owner_id IS NULL OR sc.owner_id=?1)),g.set_id) AS setName,
-   CASE WHEN g.pokemon_number IS NOT NULL THEN json_extract(?4,'$['||(g.pokemon_number-1)||']')
+   CASE WHEN g.pokemon_number IS NOT NULL THEN json_extract(?3,'$['||(g.pokemon_number-1)||']')
      ELSE coalesce(n.value,g.groupKey) END AS targetName, c.name AS cardName
  FROM gaps g
  LEFT JOIN catalogue_cards c ON c.id=g.cardId AND (c.owner_id IS NULL OR c.owner_id=?1)
  LEFT JOIN collection_cards cc ON cc.card_id=c.id AND cc.owner_id=?1
  LEFT JOIN catalogue_sets m ON m.set_id=g.set_id AND m.language=g.set_language
- LEFT JOIN json_each(?5) n ON g.groupKey IS NOT NULL AND n.key=g.targetKind||':'||g.groupKey
+ LEFT JOIN json_each(?4) n ON g.groupKey IS NOT NULL AND n.key=g.targetKind||':'||g.groupKey
  WHERE g.cardId IS NULL OR c.id IS NOT NULL
 ), filtered AS (
  SELECT *,coalesce(cardName,targetName,setName,'Unavailable card') AS name FROM targets
  WHERE instr(lower(coalesce(cardName,'')||' '||coalesce(targetName,'')||' '||coalesce(setName,'')||' '||
-   coalesce(number,'')||' '||binderName),lower(?6))>0 OR pokedexNumber=?7
+   coalesce(number,'')||' '||binderName),lower(?5))>0 OR pokedexNumber=?6
 )`;
 
 interface Gap {
@@ -191,6 +188,8 @@ async function previews(db: D1Database, ownerId: string, gaps: Gap[]) {
 }
 
 export async function listMissing(db: D1Database, ownerId: string, query: WantedQuery) {
+  if (query.placement === 'ordered' || query.placement === 'placed')
+    return { entries: [], total: 0, nextOffset: null };
   const order =
     query.sort === 'binder'
       ? 'binderUpdated DESC,binderId,pocket,'
@@ -203,7 +202,6 @@ export async function listMissing(db: D1Database, ownerId: string, query: Wanted
   const values = [
     ownerId,
     query.scope,
-    query.placement,
     speciesNames,
     await groupNames(db, ownerId, query.scope),
     query.q,
@@ -211,7 +209,7 @@ export async function listMissing(db: D1Database, ownerId: string, query: Wanted
   ];
   const page = await db
     .prepare(
-      `${listing} SELECT *,count(*) OVER() AS total FROM filtered ORDER BY ${order}name COLLATE NOCASE,key LIMIT ${GALLERY_PAGE_SIZE} OFFSET ?8`,
+      `${listing} SELECT *,count(*) OVER() AS total FROM filtered ORDER BY ${order}name COLLATE NOCASE,key LIMIT ${GALLERY_PAGE_SIZE} OFFSET ?7`,
     )
     .bind(...values, query.offset)
     .all<Gap & { total: number }>();
@@ -241,6 +239,7 @@ export async function listMissing(db: D1Database, ownerId: string, query: Wanted
         scope: g.binderId,
         manual: false,
         placedCount: 0,
+        orderedCount: 0,
         createdAt: 0,
         card,
         imageLowUrl: card?.imageLowUrl ?? null,

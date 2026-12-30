@@ -52,7 +52,11 @@ export function catalogueWireParams(
     | 'character'
   >,
 ): URLSearchParams {
-  const params = new URLSearchParams({ includePokemonNumber: 'true', includeArtRevision: 'true' });
+  const params = new URLSearchParams({
+    includePokemonNumber: 'true',
+    includeArtRevision: 'true',
+    includeOrdered: 'true',
+  });
   if (filters.q) params.set('q', filters.q);
   if (filters.number) params.set('number', filters.number);
   if (filters.owned !== 'all') params.set('owned', filters.owned === 'owned' ? 'true' : 'false');
@@ -105,7 +109,7 @@ export function useCardDetail(cardId: string | undefined) {
     queryKey: queryKeys.catalogue.card(cardId ?? ''),
     queryFn: ({ signal }) =>
       apiFetch(
-        `/api/catalogue/${encodeURIComponent(cardId ?? '')}?includePokemonNumber=true&includeArtRevision=true`,
+        `/api/catalogue/${encodeURIComponent(cardId ?? '')}?includePokemonNumber=true&includeArtRevision=true&includeOrdered=true`,
         detailResponseSchema,
         { signal },
       ).then((body) => body.card),

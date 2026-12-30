@@ -719,6 +719,7 @@ export type ActiveBinderAssignmentsError = z.infer<typeof activeBinderAssignment
 export const catalogueCardViewSchema = catalogueBriefSchema.extend({
   pokedexNumber: z.number().int().min(1).max(NATIONAL_POKEDEX_SIZE).nullable().optional(),
   imageHighUrl: artUrlSchema,
+  ordered: z.boolean().optional(),
   collection: collectionStateSchema.nullable(),
   price: priceBaselineSchema,
   ...viewFrameFields,
@@ -727,6 +728,7 @@ export type CatalogueCardView = z.infer<typeof catalogueCardViewSchema>;
 
 export const catalogueDetailViewSchema = catalogueDetailSchema.extend({
   pokedexNumber: z.number().int().min(1).max(NATIONAL_POKEDEX_SIZE).nullable().optional(),
+  ordered: z.boolean().optional(),
   collection: collectionStateSchema.nullable(),
   price: priceBaselineSchema,
   ...viewFrameFields,

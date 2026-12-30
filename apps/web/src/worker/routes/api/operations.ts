@@ -131,6 +131,7 @@ export function catalogueFilters(
     query: query.q,
     includePokemonNumber: query.includePokemonNumber === 'true',
     includeArtRevision: query.includeArtRevision === 'true',
+    includeOrdered: query.includeOrdered === 'true',
     language: language?.success ? language.data : undefined,
     category: category?.success ? category.data : undefined,
     setId: query.setId,
@@ -155,13 +156,19 @@ export function catalogueFilters(
 export function ownerOperations(env: CloudflareEnv, ownerId: string) {
   return {
     searchCatalogue: (filters: CatalogueFilters) => searchCards(env.DB, ownerId, filters),
-    async cardDetail(cardId: string, includePokemonNumber = false, includeArtRevision = false) {
+    async cardDetail(
+      cardId: string,
+      includePokemonNumber = false,
+      includeArtRevision = false,
+      includeOrdered = false,
+    ) {
       const card = await getCardDetail(
         env.DB,
         ownerId,
         cardId,
         includePokemonNumber,
         includeArtRevision,
+        includeOrdered,
       );
       if (!card) throw new ApplicationError('card_not_found', 404);
       return card;

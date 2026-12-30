@@ -223,7 +223,7 @@ it('uses only matching unplaced wants in the same binder before Pokédex picks a
   expect((await list({ missing })).total).toBe(1);
 });
 
-it('keeps open, ordered and received copies separate before grouping by target', async () => {
+it('excludes ordered and received copies before grouping open targets', async () => {
   const { db, database, binder, list } = await setup();
   const scope = binder.version.binderId;
   const exact = {
@@ -253,19 +253,19 @@ it('keeps open, ordered and received copies separate before grouping by target',
   await setWanted(db, 'a', 'squirtle', scope, true);
   const criteria = { scope, missing: 'true' };
   const result = await list(criteria);
-  expect(result.total).toBe(4);
-  expect(new Set(result.entries.map((e) => e.key)).size).toBe(4);
-  const orders = await list({ ...criteria, placement: 'ordered' });
-  expect(orders.total).toBe(2);
-  expect(orders.entries.every((e) => e.orderedCount === 1 && e.card?.id === 'squirtle')).toBe(true);
-  const gaps = await list({ ...criteria, placement: 'not-placed' });
-  expect(gaps.total).toBe(2);
-  expect(gaps.entries.find((e) => e.cardId)).toMatchObject({
+  expect(result.total).toBe(2);
+  expect(result.entries.every((entry) => entry.orderedCount === 0)).toBe(true);
+  expect(await list({ ...criteria, placement: 'ordered' })).toMatchObject({
+    total: 0,
+    entries: [],
+  });
+  expect(await list({ ...criteria, placement: 'not-placed' })).toEqual(result);
+  expect(result.entries.find((e) => e.cardId)).toMatchObject({
     unfilled: 2,
     page: 1,
     card: { id: 'squirtle' },
   });
-  expect(gaps.entries.find((e) => !e.cardId)).toMatchObject({ unfilled: 1, page: 2 });
+  expect(result.entries.find((e) => !e.cardId)).toMatchObject({ unfilled: 1, page: 2 });
   expect((await list({ scope })).entries[0]).toMatchObject({ placedCount: 1, orderedCount: 2 });
 });
 
@@ -312,8 +312,8 @@ it('returns searchable directory names, representative art and destination keys 
      WHERE binder_page_id IN (SELECT id FROM binder_pages WHERE binder_version_id=?) AND group_kind='illustrator'`,
     )
     .run(binder.version.id);
-  expect(await find('Asako Ito')).toMatchObject([{ cardId: 'squirtle', orderedCount: 1 }]);
-  expect(await find('63')).toMatchObject([{ cardId: 'squirtle' }]);
+  expect(await find('Asako Ito')).toEqual([]);
+  expect(await find('63')).toEqual([]);
 });
 
 it('pages species by Pokédex number without dropping entries', async () => {

@@ -244,7 +244,7 @@ it('shows unowned Wanted art in full colour and only marks placed entries', () =
   ]);
 });
 
-it('routes each Missing preview by its target and keeps exact and ordered printings inspectable', () => {
+it('routes each Missing preview by its target and keeps exact printings inspectable', () => {
   const base = {
     ...entry,
     binderId: 'binder',
@@ -270,7 +270,6 @@ it('routes each Missing preview by its target and keeps exact and ordered printi
       groupKey: 'all',
     },
     { ...base, key: 'exact', cardId: 'card' },
-    { ...base, key: 'ordered', cardId: 'card', orderedCount: 1, targetKind: 'pokemon' },
   ];
   act(() =>
     root.render(
@@ -286,7 +285,7 @@ it('routes each Missing preview by its target and keeps exact and ordered printi
   ).toBeNull();
   expect(
     container.querySelector(
-      'option[value="general"], option[value="placed"], option[value="newest"]',
+      'option[value="general"], option[value="placed"], option[value="ordered"], option[value="newest"]',
     ),
   ).toBeNull();
   const links = [...container.querySelectorAll<HTMLAnchorElement>('a.missing-target')];
@@ -309,8 +308,7 @@ it('routes each Missing preview by its target and keeps exact and ordered printi
   expect(links[1]?.querySelector('.card-frame-code')?.textContent).toContain('BS');
   expect(container.textContent).toContain('National · ×2');
   const buttons = container.querySelectorAll<HTMLButtonElement>('button.card-frame');
-  expect(buttons).toHaveLength(2);
-  expect(buttons[1]?.textContent).toContain('Ordered');
+  expect(buttons).toHaveLength(1);
   act(() => buttons[0]?.click());
   expect(document.querySelector('[data-testid="wanted-card-inspector"]')?.textContent).toContain(
     'card',

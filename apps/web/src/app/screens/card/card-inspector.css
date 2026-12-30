@@ -49,6 +49,11 @@
   background: #ccfbf1;
 }
 
+.state-chip-ordered {
+  color: var(--warning-text);
+  background: var(--warning-bg);
+}
+
 .fan-art-replacement {
   min-width: 0;
 }

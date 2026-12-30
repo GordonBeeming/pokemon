@@ -59,7 +59,7 @@ export function CatalogueGallery({
               <CardFrame
                 key={card.id}
                 card={toFrameCard(card)}
-                state={owned ? 'owned' : 'unowned'}
+                state={card.ordered ? 'ordered' : owned ? 'owned' : 'unowned'}
                 selected={search.card === card.id}
                 renderLink={(props) => (
                   <Link

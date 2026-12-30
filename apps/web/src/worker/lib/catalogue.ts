@@ -61,6 +61,7 @@ interface CardRow {
   source_updated_at: number | null;
   notes: string | null;
   quantity: number | null;
+  has_order: number;
   collection_updated_at: number | null;
   collection_revision: number | null;
   collection_added_order: number | null;
@@ -102,6 +103,7 @@ export interface CatalogueFilters {
   cursor?: string | null;
   includePokemonNumber?: boolean;
   includeArtRevision?: boolean;
+  includeOrdered?: boolean;
   frameTypes?: FrameType[];
   region?: Region;
   rarityKeys?: RarityKey[];
@@ -1317,6 +1319,7 @@ function detail(
     source,
     notes: row.notes,
     collection: collection(row),
+    ...(row.has_order === 1 ? { ordered: true } : {}),
     price: cardPrice(row),
     ...frameFields(row),
   };
@@ -1332,17 +1335,26 @@ function view(
     ...(includePokemonNumber ? { pokedexNumber: pokemonNumber(row) } : {}),
     imageHighUrl: artUrl(row.id, 'high', row.high_key, row.source_provider, includeArtRevision),
     collection: collection(row),
+    ...(row.has_order === 1 ? { ordered: true } : {}),
     price: cardPrice(row),
     ...frameFields(row),
   };
 }
 
-const cardSelect = `
+const hasActiveOrder = `EXISTS (
+  SELECT 1 FROM binder_slots slot
+  JOIN binder_pages page ON page.id = slot.binder_page_id
+  JOIN binder_versions version ON version.id = page.binder_version_id AND version.status = 'active'
+  JOIN binders binder ON binder.active_version_id = version.id
+  WHERE slot.ordered_card_id = c.id AND binder.owner_id = ?1
+)`;
+
+const cardSelect = (includeOrdered = false) => `
   SELECT c.pokedex_number, c.id, c.name, c.language, c.category, c.set_id, c.set_name, c.number, c.number_sort,
     c.supertype, c.subtype, c.species, c.rarity, c.artist, c.types, c.is_active, c.is_custom, c.updated_at,
     set_meta.release_date, set_meta.abbreviation AS set_abbreviation,
     s.provider AS source_provider, s.source_id, s.source_updated_at,
-    cc.notes, cc.quantity, cc.updated_at AS collection_updated_at,
+    ${includeOrdered ? hasActiveOrder : '0'} AS has_order, cc.notes, cc.quantity, cc.updated_at AS collection_updated_at,
     cc.revision AS collection_revision, cc.last_added_order AS collection_added_order,
     low.object_key AS low_key, high.object_key AS high_key,
     price.source AS price_source, price.native_amount_micros AS price_native_micros,
@@ -1374,7 +1386,7 @@ export async function resolveCatalogueCards(
     throw new ApplicationError('invalid_card_ids', 400);
   const result = await db
     .prepare(
-      `${cardSelect}
+      `${cardSelect()}
        WHERE c.id IN (SELECT value FROM json_each(?2))
          AND (c.owner_id IS NULL OR c.owner_id = ?1)
        ORDER BY c.set_name, CASE WHEN c.number_sort IS NULL THEN 1 ELSE 0 END,
@@ -1585,7 +1597,11 @@ export async function searchCards(
   if (filters.frameTypes?.length) where.push(frameTypeWhere(filters.frameTypes, values));
   if (filters.rarityKeys?.length) where.push(rarityWhere(filters.rarityKeys, values));
   if (filters.owned !== undefined) {
-    where.push(filters.owned ? 'COALESCE(cc.quantity, 0) > 0' : 'COALESCE(cc.quantity, 0) = 0');
+    where.push(
+      filters.owned
+        ? 'COALESCE(cc.quantity, 0) > 0'
+        : `COALESCE(cc.quantity, 0) = 0 AND NOT ${hasActiveOrder}`,
+    );
   }
   const ownedFirst =
     filters.sort !== 'release' &&
@@ -1661,7 +1677,7 @@ export async function searchCards(
   const offsetIndex = values.length + 2;
   const result = await db
     .prepare(
-      `${cardSelect} WHERE ${pageWhere.join(' AND ')}
+      `${cardSelect(filters.includeOrdered)} WHERE ${pageWhere.join(' AND ')}
        ORDER BY ${leadingOrder}${releaseOrder}
        LIMIT ?${limitIndex} OFFSET ?${offsetIndex}`,
     )
@@ -1685,12 +1701,15 @@ export async function getCardDetail(
   cardId: string,
   includePokemonNumber = false,
   includeArtRevision = false,
+  includeOrdered = false,
 ): Promise<CatalogueDetailView | null> {
   // A custom card belongs to whoever made it; a guessed or previously-seen id
   // for another user's custom card must 404 like it never existed, not leak
   // its detail.
   const row = await db
-    .prepare(`${cardSelect} WHERE c.id = ?2 AND (c.owner_id IS NULL OR c.owner_id = ?1)`)
+    .prepare(
+      `${cardSelect(includeOrdered)} WHERE c.id = ?2 AND (c.owner_id IS NULL OR c.owner_id = ?1)`,
+    )
     .bind(ownerId, cardId)
     .first<CardRow>();
   return row ? detail(row, includePokemonNumber, includeArtRevision) : null;

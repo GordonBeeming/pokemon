@@ -179,7 +179,7 @@ export function CardInspector({
               imageUrl: card.imageHighUrl ?? card.imageLowUrl,
               priceAud: card.price.amountAud,
             }}
-            state={quantity > 0 ? 'owned' : 'unowned'}
+            state={card.ordered ? 'ordered' : quantity > 0 ? 'owned' : 'unowned'}
             forceSolid
             palette={DEFAULT_FRAME_PALETTE}
           />
@@ -217,9 +217,12 @@ export function CardInspector({
               </Link>
             </p>
           ) : null}
-          <span className={quantity > 0 ? 'state-chip state-chip-owned' : 'state-chip'}>
-            {quantity > 0 ? `Owned ×${quantity}` : 'Not owned'}
-          </span>
+          {quantity > 0 ? (
+            <span className="state-chip state-chip-owned">Owned ×{quantity}</span>
+          ) : !card.ordered ? (
+            <span className="state-chip">Not owned</span>
+          ) : null}
+          {card.ordered ? <span className="state-chip state-chip-ordered">Ordered</span> : null}
           {session.data?.role === 'admin' && card.source.provider === 'fan-art' ? (
             <FanArtReplacement key={card.id} cardId={card.id} />
           ) : null}

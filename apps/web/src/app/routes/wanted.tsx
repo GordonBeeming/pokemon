@@ -33,10 +33,9 @@ export const wantedRoute = createRoute({
 const missingSearchSchema = wantedSearchSchema
   .extend({
     scope: wantedSearchSchema.shape.scope.refine((scope) => scope !== 'general').catch('all'),
-    placement: z.enum(['all', 'not-placed', 'ordered']).catch('all'),
     sort: z.enum(['binder', 'name', 'pokedex', 'set']).catch('binder'),
   })
-  .omit({ offset: true });
+  .omit({ offset: true, placement: true });
 
 export const missingRoute = createRoute({
   getParentRoute: () => authedRoute,

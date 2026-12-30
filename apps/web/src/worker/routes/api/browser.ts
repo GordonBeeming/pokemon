@@ -580,6 +580,7 @@ browserApiRoutes.get('/catalogue/:id', async (c) => {
         c.req.param('id'),
         c.req.query('includePokemonNumber') === 'true',
         c.req.query('includeArtRevision') === 'true',
+        c.req.query('includeOrdered') === 'true',
       ),
     });
   } catch (error) {

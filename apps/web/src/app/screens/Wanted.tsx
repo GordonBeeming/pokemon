@@ -73,29 +73,31 @@ export function Wanted({
             ))}
           </select>
         </label>
-        <label>
-          Placement
-          <select
-            value={search.placement ?? 'all'}
-            onChange={(e) =>
-              change({
-                placement:
-                  e.target.value === 'ordered'
-                    ? 'ordered'
-                    : e.target.value === 'placed'
-                      ? 'placed'
-                      : e.target.value === 'not-placed'
-                        ? 'not-placed'
-                        : 'all',
-              })
-            }
-          >
-            <option value="all">{missing ? 'All missing cards' : 'All wanted cards'}</option>
-            <option value="ordered">On order</option>
-            {!missing && <option value="placed">Already placed</option>}
-            <option value="not-placed">{missing ? 'Still needed' : 'Not placed'}</option>
-          </select>
-        </label>
+        {!missing ? (
+          <label>
+            Placement
+            <select
+              value={search.placement ?? 'all'}
+              onChange={(e) =>
+                change({
+                  placement:
+                    e.target.value === 'ordered'
+                      ? 'ordered'
+                      : e.target.value === 'placed'
+                        ? 'placed'
+                        : e.target.value === 'not-placed'
+                          ? 'not-placed'
+                          : 'all',
+                })
+              }
+            >
+              <option value="all">All wanted cards</option>
+              <option value="ordered">On order</option>
+              <option value="placed">Already placed</option>
+              <option value="not-placed">Not placed</option>
+            </select>
+          </label>
+        ) : null}
         <label>
           Search
           <input
