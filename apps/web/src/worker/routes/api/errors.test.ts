@@ -10,6 +10,7 @@ const binderStatuses = {
   binder_rotation_invalid: 400,
   binder_rotation_unavailable: 409,
   binder_order_copy_unavailable: 409,
+  binder_order_cancel_copy_unavailable: 409,
   binder_order_active_only: 409,
   binder_order_not_found: 409,
   binder_version_not_found: 404,

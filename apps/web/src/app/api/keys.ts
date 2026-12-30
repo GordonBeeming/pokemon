@@ -33,6 +33,7 @@ export const queryKeys = {
     list: () => ['trainers', 'list'] as const,
   },
   binders: {
+    orders: () => ['binders', 'orders'] as const,
     list: () => ['binders', 'list'] as const,
     // Every per-version key starts with ['binders', 'version', versionId] so one
     // invalidation after a write refreshes everything that version shows.

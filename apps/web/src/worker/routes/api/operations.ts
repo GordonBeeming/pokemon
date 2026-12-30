@@ -299,7 +299,18 @@ export function ownerOperations(env: CloudflareEnv, ownerId: string) {
       cardId: string,
       status: 'ordered' | 'received' | 'cancelled',
       expectedRevision: number,
-    ) => setBinderOrderStatus(env.DB, ownerId, versionId, at, cardId, status, expectedRevision),
+      removeCopy?: true,
+    ) =>
+      setBinderOrderStatus(
+        env.DB,
+        ownerId,
+        versionId,
+        at,
+        cardId,
+        status,
+        expectedRevision,
+        removeCopy,
+      ),
     setBinderEntryAssignment: (
       versionId: string,
       at: BinderSlotLocation,

@@ -42,6 +42,7 @@ export function applyMutation(queryClient: QueryClient, result: BinderMutation):
   void queryClient.invalidateQueries({ queryKey: ['catalogue'] });
   void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
   void queryClient.invalidateQueries({ queryKey: ['wanted', 'list'] });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.binders.orders() });
   const written = new Set<number>();
   for (const page of result.pages) {
     written.add(page.position);

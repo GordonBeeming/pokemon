@@ -674,6 +674,42 @@ function decrementStatement(
     .bind(now, ownerId, cardId);
 }
 
+const UNRESERVED_COPIES = `${LOOSE_COPIES} - (
+  SELECT count(*) FROM binder_slots s
+  JOIN binder_pages p ON p.id = s.binder_page_id
+  JOIN binders b ON b.active_version_id = p.binder_version_id
+  WHERE b.owner_id = ?1 AND s.ordered_card_id = ?2 AND s.ordered_add_copy = 0
+)`;
+
+export async function ownedOrderCopyAvailable(db: D1Database, ownerId: string, cardId: string) {
+  // The rolled-back order still reserves its own copy.
+  const row = await db
+    .prepare(`SELECT (${UNRESERVED_COPIES}) >= 0 AS available`)
+    .bind(ownerId, cardId)
+    .first<{ available: number }>();
+  return row?.available === 1;
+}
+
+/** The order marker is cleared earlier in the same batch. Other owned orders and
+ * placed copies must still have enough stock after we remove this one. */
+export function cancelledOrderCopyStatements(
+  db: D1Database,
+  ownerId: string,
+  cardId: string,
+  now: number,
+): D1PreparedStatement[] {
+  return [
+    db
+      .prepare(
+        `SELECT CASE WHEN (${UNRESERVED_COPIES}) > 0 THEN 1
+        ELSE json_extract('binder_order_cancel_copy_unavailable', '$') END AS valid`,
+      )
+      .bind(ownerId, cardId),
+    decrementStatement(db, ownerId, cardId, now),
+    eventInsert(db, ownerId, cardId, -1, 'pocket', now),
+  ];
+}
+
 async function removedState(
   db: D1Database,
   ownerId: string,

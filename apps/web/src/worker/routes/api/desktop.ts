@@ -498,6 +498,7 @@ desktopApiRoutes.put('/desktop/binders/versions/:id/order', async (c) => {
         d.cardId,
         d.status,
         d.expectedRevision,
+        d.removeCopy,
       ),
     });
   } catch (error) {

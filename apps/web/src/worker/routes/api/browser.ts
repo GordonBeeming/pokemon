@@ -1,5 +1,6 @@
+import { listBinderOrders } from '../../lib/binder-orders';
 import { binderRotationRequestSchema } from '@pokedex/shared';
-import { binderOrderRequestSchema } from '@pokedex/shared';
+import { binderOrderRequestSchema, binderOrdersQuerySchema } from '@pokedex/shared';
 import { listTrainerDex } from '../../lib/trainer-dex';
 import { wantedMutationSchema, wantedQuerySchema } from '@pokedex/shared';
 import { listWanted, wantedScopes, setWanted } from '../../lib/wanted';
@@ -163,6 +164,7 @@ browserApiRoutes.use('/dashboard*', requireSession);
 browserApiRoutes.use('/catalogue*', requireSession);
 browserApiRoutes.use('/collection*', requireSession);
 browserApiRoutes.use('/binders*', requireSession);
+browserApiRoutes.use('/orders', requireSession);
 browserApiRoutes.use('/settings*', requireSession);
 browserApiRoutes.use('/cards*', requireSession);
 browserApiRoutes.use('/backups*', requireSession);
@@ -1359,6 +1361,17 @@ browserApiRoutes.put('/binders/versions/:id/rotation', async (c) => {
   }
 });
 
+browserApiRoutes.get('/orders', async (c) => {
+  try {
+    const query = binderOrdersQuerySchema.safeParse(c.req.query());
+    if (!query.success) return c.json({ ok: false, error: 'invalid_filter' }, 400);
+    const { q, offset } = query.data;
+    return c.json({ ok: true, list: await listBinderOrders(c.env.DB, sessionOwner(c), q, offset) });
+  } catch (error) {
+    return apiFailure(c, error);
+  }
+});
+
 browserApiRoutes.put('/binders/versions/:id/order', async (c) => {
   try {
     const parsed = binderOrderRequestSchema.safeParse(await parsedJson(c.req.raw));
@@ -1372,6 +1385,7 @@ browserApiRoutes.put('/binders/versions/:id/order', async (c) => {
         d.cardId,
         d.status,
         d.expectedRevision,
+        d.removeCopy,
       ),
     });
   } catch (error) {

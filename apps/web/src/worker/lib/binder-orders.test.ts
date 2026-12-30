@@ -12,6 +12,7 @@ import {
   cloneBinderVersion,
   setBinderSlot,
 } from './binders';
+import { listBinderOrders } from './binder-orders';
 import { createBinderCheckpoint, getBinderActivity } from './binder-activity';
 const databases: DatabaseSync[] = [];
 afterEach(() => {
@@ -44,7 +45,11 @@ async function setup() {
   const versionId = binder.version.id;
   const revision = async () =>
     (await getBinderVersion(db, 'owner', versionId, 0, 1)).version.revision;
-  const order = async (status: 'ordered' | 'received' | 'cancelled', cardId = 'squirtle') =>
+  const order = async (
+    status: 'ordered' | 'received' | 'cancelled',
+    cardId = 'squirtle',
+    removeCopy = false,
+  ) =>
     setBinderOrderStatus(
       db,
       'owner',
@@ -53,6 +58,7 @@ async function setup() {
       cardId,
       status,
       await revision(),
+      removeCopy,
     );
   const qty = () =>
     raw
@@ -194,4 +200,70 @@ it('does not invent another copy if a previously owned order copy was removed el
   });
   expect(s.qty()).toBe(0);
   expect((await s.activity({ kind: 'ordered' })).total).toBe(1);
+});
+
+it('lists one row per active order for its owner and filters by printing or binder', async () => {
+  const s = await setup();
+  await s.order('ordered');
+  await cloneBinderVersion(s.db, 'owner', s.versionId, await s.revision());
+  for (const q of ['', '63', 'Orders']) {
+    const list = await listBinderOrders(s.db, 'owner', q, 0);
+    expect(list.orders).toHaveLength(1);
+    expect(list.orders[0]).toMatchObject({
+      versionId: s.versionId,
+      binderName: 'Orders',
+      hasOwnedCopy: false,
+      card: { name: 'Squirtle' },
+    });
+    expect(list.nextOffset).toBeNull();
+  }
+  expect((await listBinderOrders(s.db, 'other', '', 0)).orders).toEqual([]);
+  expect((await listBinderOrders(s.db, 'owner', 'Bulbasaur', 0)).orders).toEqual([]);
+});
+
+it('cancels incoming orders without removing stock and removes exactly one copy from pre-counted orders', async () => {
+  const s = await setup();
+  await s.order('ordered');
+  await s.order('cancelled', 'squirtle', true);
+  expect(s.qty()).toBe(0);
+  await s.order('ordered');
+  await s.order('received');
+  await s.order('ordered');
+  expect((await listBinderOrders(s.db, 'owner', '', 0)).orders[0]?.hasOwnedCopy).toBe(true);
+
+  const cancelled = await s.order('cancelled', 'squirtle', true);
+  expect(s.qty()).toBe(0);
+  expect(cancelled.pages[0]?.slots[0]).toMatchObject({
+    entryKind: 'pokemon',
+    pokemonNumber: 7,
+    orderedCardId: null,
+    assignedCardId: null,
+  });
+  await expect(s.order('cancelled', 'squirtle', true)).rejects.toMatchObject({
+    code: 'binder_order_not_found',
+  });
+  expect(s.raw.prepare('SELECT delta FROM collection_events').all()).toEqual([
+    { delta: 1 },
+    { delta: -1 },
+  ]);
+});
+
+it('leaves the order and stock intact when its pre-counted copy has been placed elsewhere', async () => {
+  const s = await setup();
+  await s.order('ordered');
+  await s.order('received');
+  await s.order('ordered');
+  await setBinderSlot(s.db, 'owner', s.versionId, 1, 0, 0, 'squirtle', await s.revision(), {
+    action: 'existing',
+  });
+  await expect(s.order('cancelled', 'squirtle', true)).rejects.toMatchObject({
+    code: 'binder_order_cancel_copy_unavailable',
+  });
+  expect(s.qty()).toBe(1);
+  expect(
+    (await getBinderVersion(s.db, 'owner', s.versionId, 0, 2)).pages[1]?.slots[0],
+  ).toMatchObject({
+    assignedCardId: 'squirtle',
+  });
+  expect((await listBinderOrders(s.db, 'owner', '', 0)).orders).toHaveLength(1);
 });

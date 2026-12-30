@@ -973,8 +973,31 @@ export const binderOrderRequestSchema = z
     cardId: cardIdSchema,
     status: z.enum(['ordered', 'received', 'cancelled']),
     expectedRevision: z.number().int().nonnegative(),
+    removeCopy: z.literal(true).optional(),
   })
-  .strict();
+  .strict()
+  .refine((request) => !request.removeCopy || request.status === 'cancelled');
+
+export const binderOrdersQuerySchema = z.object({
+  q: z.string().trim().max(200).default(''),
+  offset: z.coerce.number().int().nonnegative().safe().default(0),
+});
+
+const binderOrderListItemSchema = binderSlotLocationSchema.extend({
+  slotId: z.string(),
+  binderId: z.string(),
+  binderName: z.string(),
+  versionId: z.string(),
+  revision: z.number().int().positive(),
+  cardId: cardIdSchema,
+  hasOwnedCopy: z.boolean(),
+  card: catalogueCardViewSchema.nullable(),
+});
+export type BinderOrderListItem = z.infer<typeof binderOrderListItemSchema>;
+export const binderOrdersResultSchema = z.object({
+  orders: z.array(binderOrderListItemSchema),
+  nextOffset: z.number().int().nonnegative().nullable(),
+});
 
 export const binderRotationRequestSchema = z
   .object({

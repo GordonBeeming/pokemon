@@ -202,3 +202,14 @@
   min-height: 2.75rem;
   min-width: 2.75rem;
 }
+
+.ordered-screen .wanted-filters {
+  max-width: 32rem;
+}
+.ordered-screen .wanted-details {
+  display: block;
+}
+.ordered-screen .wanted-item-actions {
+  flex-direction: column;
+  align-items: stretch;
+}

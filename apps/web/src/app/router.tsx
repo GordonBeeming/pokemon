@@ -11,6 +11,7 @@ import { indexRoute } from './routes/index';
 import { inviteRoute } from './routes/invite';
 import { pokedexRoute } from './routes/pokedex';
 import { rootRoute } from './routes/root';
+import { orderedRoute } from './routes/ordered';
 import { missingRoute, wantedRoute } from './routes/wanted';
 import { settingsRoute } from './routes/settings';
 import { setsRoute } from './routes/sets';
@@ -30,6 +31,7 @@ const authedTree = authedRoute.addChildren([
   settingsRoute,
   wantedRoute,
   missingRoute,
+  orderedRoute,
 ]);
 
 // The dev card gallery never ships in a production bundle and never sits behind the

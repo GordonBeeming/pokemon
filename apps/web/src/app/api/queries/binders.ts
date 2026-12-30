@@ -452,7 +452,8 @@ export const binderApi = {
     cardId: string,
     status: 'ordered' | 'received' | 'cancelled',
     expectedRevision: number,
-  ) => mutate(versionId, '/order', 'PUT', { at, cardId, status, expectedRevision }),
+    removeCopy?: true,
+  ) => mutate(versionId, '/order', 'PUT', { at, cardId, status, expectedRevision, removeCopy }),
   /** Marks every owned-but-unplaced pocket as placed; returns how many it marked. */
   assignOwned: (versionId: string, expectedRevision: number) =>
     assignOwned(versionId, expectedRevision, true),

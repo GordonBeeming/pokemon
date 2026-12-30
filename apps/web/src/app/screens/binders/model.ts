@@ -491,6 +491,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   binder_bookmark_reserved_page: 'Use Manage page to change a reserved-page bookmark.',
   binder_order_active_only: 'Order status can only be changed in the active binder.',
   binder_order_not_found: 'This order changed elsewhere. Reload and try again.',
+  binder_order_cancel_copy_unavailable:
+    'The copy tied to this order is no longer free to remove. Check your placements, or cancel from the binder pocket to keep your current quantity.',
   binder_order_copy_unavailable:
     'The owned copy for this order is no longer available. Add a copy or unplace it elsewhere, then mark received.',
   binder_assignment_quantity_exceeded:

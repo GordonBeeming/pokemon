@@ -48,8 +48,10 @@ import {
 import { decodeSlotId, encodeSlotId, newId, nowSeconds } from './db';
 import {
   appliedEventInsert,
+  cancelledOrderCopyStatements,
   CollectionDomainError,
   getCollectionState,
+  ownedOrderCopyAvailable,
   incrementQuantityStatement,
   quantityCapAssertion,
 } from './collection';
@@ -262,6 +264,7 @@ export type BinderErrorCode =
   | 'binder_rotation_invalid'
   | 'binder_rotation_unavailable'
   | 'binder_order_copy_unavailable'
+  | 'binder_order_cancel_copy_unavailable'
   | 'binder_order_active_only'
   | 'binder_order_not_found'
   | 'binder_version_not_found'
@@ -438,6 +441,7 @@ async function runVersionBatch(
     if (current.revision !== revision) throw new BinderDomainError('binder_revision_conflict');
     const message = error instanceof Error ? error.message : String(error);
     for (const code of [
+      'binder_order_cancel_copy_unavailable',
       'binder_shrink_occupied',
       'binder_page_limit_reached',
       'binder_assignment_quantity_exceeded',
@@ -3218,6 +3222,7 @@ export async function setBinderOrderStatus(
   cardId: string,
   status: 'ordered' | 'received' | 'cancelled',
   requestedRevision: number,
+  removeCopy = false,
 ): Promise<BinderMutationResult> {
   const version = await readVersion(db, ownerId, versionId);
   requireEditable(version);
@@ -3243,6 +3248,7 @@ export async function setBinderOrderStatus(
     return { ...(await mutationResult(db, ownerId, versionId, [at.page])), anchor: at };
   if (status !== 'ordered' && slot.ordered_card_id !== cardId)
     domainError('binder_order_not_found');
+  const cancelOwnedCopy = status === 'cancelled' && removeCopy && slot.ordered_add_copy === 0;
   const now = nowSeconds();
   const statements: D1PreparedStatement[] = [assignableSlotAssertion(db, page.id, at)];
   if (status === 'ordered') {
@@ -3257,10 +3263,11 @@ export async function setBinderOrderStatus(
     statements.push(
       db
         .prepare(
-          'UPDATE binder_slots SET ordered_card_id=NULL,ordered_at=NULL WHERE binder_page_id=? AND row_index=? AND column_index=?',
+          'UPDATE binder_slots SET ordered_card_id=NULL,ordered_at=NULL,ordered_add_copy=1 WHERE binder_page_id=? AND row_index=? AND column_index=?',
         )
         .bind(page.id, at.row, at.column),
     );
+    if (cancelOwnedCopy) statements.push(...cancelledOrderCopyStatements(db, ownerId, cardId, now));
   } else {
     if (slot.ordered_add_copy === 1) {
       const mutationId = crypto.randomUUID();
@@ -3281,6 +3288,12 @@ export async function setBinderOrderStatus(
       ...revisionStatements(db, version, now),
     ]);
   } catch (error) {
+    if (
+      cancelOwnedCopy &&
+      !(error instanceof BinderDomainError) &&
+      !(await ownedOrderCopyAvailable(db, ownerId, cardId))
+    )
+      domainError('binder_order_cancel_copy_unavailable');
     if (
       status === 'received' &&
       slot.ordered_add_copy === 0 &&

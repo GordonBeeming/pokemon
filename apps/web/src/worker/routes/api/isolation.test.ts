@@ -109,6 +109,54 @@ function desktopInit(token: string, method: string, body?: unknown): RequestInit
   return { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined };
 }
 
+it('lists orders for their authenticated owner only', async () => {
+  const created = await apiRoutes.request(
+    '/binders',
+    browserInit(cookieA, 'POST', {
+      name: 'Order isolation',
+      layout: { kind: '2x2', rows: 2, columns: 2 },
+    }),
+    env,
+  );
+  expect(created.status).toBe(201);
+  const {
+    binder: { version },
+  } = await created.json<{ binder: { version: { id: string; revision: number } } }>();
+  const base = `/binders/versions/${version.id}`;
+  const at = { page: 0, row: 0, column: 0 };
+  const targeted = await apiRoutes.request(
+    `${base}/slot`,
+    browserInit(cookieA, 'PUT', {
+      ...at,
+      cardId: CARD_1,
+      expectedRevision: version.revision,
+    }),
+    env,
+  );
+  expect(targeted.status).toBe(200);
+  const ordered = await apiRoutes.request(
+    `${base}/order`,
+    browserInit(cookieA, 'PUT', {
+      at,
+      cardId: CARD_1,
+      expectedRevision: version.revision + 1,
+      status: 'ordered',
+    }),
+    env,
+  );
+  expect(ordered.status).toBe(200);
+  expect((await apiRoutes.request('/orders', undefined, env)).status).toBe(401);
+
+  const own = await apiRoutes.request('/orders', browserInit(cookieA, 'GET'), env);
+  expect(own.status).toBe(200);
+  expect(await own.json()).toMatchObject({
+    list: { orders: [expect.objectContaining({ cardId: CARD_1, versionId: version.id })] },
+  });
+  const other = await apiRoutes.request('/orders', browserInit(cookieB, 'GET'), env);
+  expect(other.status).toBe(200);
+  expect(await other.json()).toEqual({ ok: true, list: { orders: [], nextOffset: null } });
+});
+
 interface RouteCase {
   name: string;
   method: string;
