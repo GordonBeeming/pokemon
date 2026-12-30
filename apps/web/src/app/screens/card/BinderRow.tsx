@@ -49,6 +49,7 @@ export function BinderRow({
   const [open, setOpen] = useState(autoExpand);
   const [placing, setPlacing] = useState(false);
   const destination = destinationFor(match);
+  const orderSlot = match.nextTarget ?? match.endDestination;
   const inBinder = match.placed.length > 0;
   const tag = inBinder
     ? 'In binder'
@@ -62,8 +63,9 @@ export function BinderRow({
   const binders = useBinders();
   const queryClient = useQueryClient();
 
-  async function confirmPlace(): Promise<void> {
-    if (destination.kind === 'full') return;
+  async function confirmPlace(ordered = false): Promise<void> {
+    const slot = ordered ? orderSlot : destination.kind === 'full' ? null : destination.slot;
+    if (!slot || placing || place.isPending) return;
     const activeVersionId = binders.data?.find(
       (binder) => binder.id === match.binderId,
     )?.activeVersionId;
@@ -78,10 +80,10 @@ export function BinderRow({
       // — read fresh right before placing, the same two-hop lookup the old app's
       // "Add to selected binder" flow used.
       const page = await fetchBinderPage(activeVersionId, 0);
-      if (destination.kind === 'ordered') {
+      if (!ordered && destination.kind === 'ordered') {
         const result = await binderApi.orderStatus(
           activeVersionId,
-          { page: destination.slot.page, row: destination.slot.row, column: destination.slot.col },
+          { page: slot.page, row: slot.row, column: slot.col },
           cardId,
           'received',
           page.version.revision,
@@ -90,11 +92,15 @@ export function BinderRow({
       } else
         await place.mutateAsync({
           binderId: match.binderId,
-          slotId: destination.slot.slotId,
-          addCopy: looseCopies === 0,
+          slotId: slot.slotId,
+          addCopy: !ordered && looseCopies === 0,
+          ...(ordered ? { ordered: true } : {}),
           expectedRevision: page.version.revision,
         });
-      toast('success', `Placed in ${match.name} — page ${destination.slot.page + 1}.`);
+      toast(
+        'success',
+        `${ordered ? 'Ordered for' : 'Placed in'} ${match.name} — page ${slot.page + 1}.`,
+      );
       setOpen(false);
     } catch (cause) {
       toast('error', cause instanceof Error ? cause.message : 'Could not place this card.');
@@ -157,6 +163,24 @@ export function BinderRow({
                       ? 'Add a copy and place'
                       : 'Place here'}
               </button>
+              {orderSlot ? (
+                <>
+                  {destination.kind === 'ordered' ? (
+                    <p>
+                      New order goes to page {orderSlot.page + 1}, pocket{' '}
+                      {orderSlot.pocketIndex + 1}.
+                    </p>
+                  ) : null}
+                  <button
+                    className="binder-order-button"
+                    type="button"
+                    disabled={placing || place.isPending || !binders.data}
+                    onClick={() => void confirmPlace(true)}
+                  >
+                    Add ordered copy
+                  </button>
+                </>
+              ) : null}
             </>
           )}
         </div>

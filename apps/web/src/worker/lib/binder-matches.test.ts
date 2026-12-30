@@ -7,9 +7,10 @@ import {
   listBinders,
   listInactiveBinderTargets,
   placeCard,
+  setBinderOrderStatus,
 } from './binders';
 import { applyAllMigrations, sqliteD1 } from './d1-test-helper';
-import { setCollectionState } from './collection';
+import { getCollectionState, setCollectionState } from './collection';
 import { cardIdSchema } from '@pokedex/shared';
 
 const databases: DatabaseSync[] = [];
@@ -429,3 +430,54 @@ describe('listInactiveBinderTargets', () => {
     expect(stillThere).toBeTruthy();
   });
 });
+
+it.each([false, true])(
+  'adds an incoming order at an empty pocket or matching target (%s)',
+  async (matching) => {
+    const db = setup();
+    const created = await createBinder(db, 'owner', 'Binder', { kind: '2x2', rows: 2, columns: 2 });
+    const { id, binderId } = created.version;
+    const at = { page: 0, row: 0, column: 0 };
+    const ready = matching
+      ? await insertBinderEntries(
+          db,
+          'owner',
+          id,
+          at,
+          [{ kind: 'pokemon', pokemonNumber: 7, startsNewPage: false }],
+          created.version.revision,
+        )
+      : created;
+    const pageId = await firstPageId(db, id);
+    const slotId = `${pageId}:0:0`;
+    const add = (revision: number) =>
+      placeCard(db, 'owner', 'squirtle-1', binderId, slotId, false, revision, true);
+    const ordered = await add(ready.version.revision);
+    expect(ordered.pages[0]?.slots[0]).toMatchObject({
+      entryKind: matching ? 'pokemon' : 'exact-card',
+      orderedCardId: 'squirtle-1',
+      assignedCardId: null,
+    });
+    expect(await getCollectionState(db, 'owner', 'squirtle-1')).toBeNull();
+    await expect(add(ready.version.revision)).rejects.toMatchObject({
+      code: 'binder_revision_conflict',
+    });
+    await expect(add(ordered.version.revision)).rejects.toMatchObject({
+      code: 'binder_slot_not_found',
+    });
+    const received = await setBinderOrderStatus(
+      db,
+      'owner',
+      id,
+      at,
+      'squirtle-1',
+      'received',
+      ordered.version.revision,
+    );
+    expect(received.pages[0]?.slots[0]).toMatchObject({
+      assignedCardId: 'squirtle-1',
+      orderedCardId: null,
+    });
+    expect((await getCollectionState(db, 'owner', 'squirtle-1'))?.quantity).toBe(1);
+  },
+);

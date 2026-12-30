@@ -195,7 +195,8 @@ export function ownerOperations(env: CloudflareEnv, ownerId: string) {
       slotId: string,
       addCopy: boolean,
       expectedRevision: number,
-    ) => placeCard(env.DB, ownerId, cardId, binderId, slotId, addCopy, expectedRevision),
+      ordered?: true,
+    ) => placeCard(env.DB, ownerId, cardId, binderId, slotId, addCopy, expectedRevision, ordered),
     removeCollectionCopy: (cardId: string, input: CollectionRemoveInput) =>
       removeCollectionCopy(env.DB, ownerId, cardId, input),
     binderVersion: (versionId: string, page = 0, limit = 1) =>

@@ -187,6 +187,12 @@
   border-radius: var(--radius-md);
 }
 
+.binder-row-detail .binder-order-button {
+  color: var(--accent);
+  background: var(--surface);
+  border: 1px solid var(--accent);
+}
+
 .card-inspector-meta .text-button {
   align-self: flex-start;
   min-height: 2.75rem;

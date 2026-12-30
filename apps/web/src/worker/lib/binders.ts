@@ -3875,6 +3875,7 @@ export async function placeCard(
   slotId: string,
   addCopy: boolean,
   requestedRevision: number,
+  ordered = false,
 ): Promise<BinderMutationResult> {
   const decoded = decodeSlotId(slotId);
   if (!decoded) domainError('binder_slot_not_found');
@@ -3884,6 +3885,7 @@ export async function placeCard(
     .first<{ active_version_id: string | null }>();
   if (!binder?.active_version_id) domainError('binder_not_found');
   const versionId = binder.active_version_id;
+  if (ordered) expectedRevision(await readVersion(db, ownerId, versionId), requestedRevision);
   const page = await db
     .prepare('SELECT position FROM binder_pages WHERE id = ?1 AND binder_version_id = ?2')
     .bind(decoded.pageId, versionId)
@@ -3896,12 +3898,30 @@ export async function placeCard(
   // entry for this printing, target and fulfillment set together.
   const targetSlot = await db
     .prepare(
-      'SELECT entry_kind FROM binder_slots WHERE binder_page_id = ?1 AND row_index = ?2 AND column_index = ?3',
+      'SELECT entry_kind, assigned_card_id, ordered_card_id FROM binder_slots WHERE binder_page_id = ?1 AND row_index = ?2 AND column_index = ?3',
     )
     .bind(decoded.pageId, decoded.row, decoded.column)
-    .first<{ entry_kind: string }>();
+    .first<{
+      entry_kind: string;
+      assigned_card_id: string | null;
+      ordered_card_id: string | null;
+    }>();
   if (targetSlot?.entry_kind === 'empty')
-    return placeCardIntoEmptySlot(db, ownerId, versionId, at, cardId, addCopy, requestedRevision);
+    return placeCardIntoEmptySlot(
+      db,
+      ownerId,
+      versionId,
+      at,
+      cardId,
+      addCopy,
+      requestedRevision,
+      ordered,
+    );
+  if (ordered) {
+    if (!targetSlot || targetSlot.assigned_card_id || targetSlot.ordered_card_id)
+      domainError('binder_slot_not_found');
+    return setBinderOrderStatus(db, ownerId, versionId, at, cardId, 'ordered', requestedRevision);
+  }
   if (!addCopy)
     return setBinderEntryAssignment(db, ownerId, versionId, at, cardId, requestedRevision);
   return placeCardWithNewCopy(db, ownerId, versionId, at, cardId, requestedRevision);
@@ -3929,6 +3949,7 @@ async function placeCardIntoEmptySlot(
   cardId: string,
   addCopy: boolean,
   requestedRevision: number,
+  ordered = false,
 ): Promise<BinderMutationResult> {
   const version = await readVersion(db, ownerId, versionId);
   requireEditable(version);
@@ -3947,25 +3968,33 @@ async function placeCardIntoEmptySlot(
     .bind(page.id, at.row, at.column);
   const convertToExactCard = db
     .prepare(
-      `UPDATE binder_slots SET entry_kind = 'exact-card', card_id = ?1, assigned_card_id = ?1
+      `UPDATE binder_slots SET entry_kind = 'exact-card', card_id = ?1,
+         assigned_card_id = CASE WHEN ?5 IS NULL THEN ?1 END,
+         ordered_card_id = CASE WHEN ?5 IS NOT NULL THEN ?1 END,
+         ordered_at = ?5, ordered_add_copy = 1
          WHERE binder_page_id = ?2 AND row_index = ?3 AND column_index = ?4 AND entry_kind = 'empty'`,
     )
-    .bind(cardId, page.id, at.row, at.column);
+    .bind(cardId, page.id, at.row, at.column, ordered ? now : null);
   // additionalCopies is deliberately omitted even on the addCopy path: the
   // increment statement runs earlier in this same batch, so by the time this
   // assertion's live SELECT reads collection_cards.quantity it already
   // reflects the pending add - counting it a second time here would let one
   // more copy get assigned than the owner actually has.
   const mutationId = crypto.randomUUID();
-  const statements = addCopy
-    ? [
-        quantityCapAssertion(db, ownerId, cardId, 1),
-        incrementQuantityStatement(db, ownerId, cardId, 1, mutationId, now),
-        appliedEventInsert(db, ownerId, cardId, mutationId, 1, 'add', now),
-        emptySlotAssertion,
-        assignmentQuantityAssertion(db, ownerId, version, page.id, at, cardId),
-      ]
-    : [emptySlotAssertion, assignmentQuantityAssertion(db, ownerId, version, page.id, at, cardId)];
+  const statements = ordered
+    ? [emptySlotAssertion]
+    : addCopy
+      ? [
+          quantityCapAssertion(db, ownerId, cardId, 1),
+          incrementQuantityStatement(db, ownerId, cardId, 1, mutationId, now),
+          appliedEventInsert(db, ownerId, cardId, mutationId, 1, 'add', now),
+          emptySlotAssertion,
+          assignmentQuantityAssertion(db, ownerId, version, page.id, at, cardId),
+        ]
+      : [
+          emptySlotAssertion,
+          assignmentQuantityAssertion(db, ownerId, version, page.id, at, cardId),
+        ];
   try {
     await runVersionBatch(db, ownerId, versionId, version.revision, false, [
       ...statements,

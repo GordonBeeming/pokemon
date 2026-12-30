@@ -891,6 +891,7 @@ browserApiRoutes.post('/cards/:id/place', async (c) => {
       parsed.data.slotId,
       parsed.data.addCopy,
       parsed.data.expectedRevision,
+      parsed.data.ordered,
     );
     return c.json({ ok: true, ...result });
   } catch (error) {

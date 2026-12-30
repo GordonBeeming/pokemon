@@ -162,6 +162,37 @@ afterEach(async () => {
 });
 
 describe('BinderRow', () => {
+  it.each([false, true])(
+    'adds another incoming order to an available pocket (%s)',
+    async (hasWaitingTarget) => {
+      await renderRow({
+        looseCopies: 2,
+        autoExpand: true,
+        match: {
+          ...NO_TARGETS,
+          binderId: 'binder-1',
+          name: 'Collections',
+          ordered: [slot(0, 0, 0)],
+          nextTarget: hasWaitingTarget ? slot(2, 0, 0) : null,
+          endDestination: slot(3, 1, 1),
+        },
+      });
+      const action = container.querySelector<HTMLButtonElement>('.binder-order-button');
+      expect(action?.textContent).toBe('Add ordered copy');
+      await step(() => action?.click());
+      await flushUntil(() => placeCalls.length > 0);
+      expect(placeCalls).toEqual([
+        {
+          binderId: 'binder-1',
+          slotId: hasWaitingTarget ? 'p2:0:0' : 'p3:1:1',
+          addCopy: false,
+          ordered: true,
+          expectedRevision: 7,
+        },
+      ]);
+    },
+  );
+
   it('shows "Not in binder" when there is no open target, but still offers "Add at the end" when there is room', async () => {
     await renderRow({
       looseCopies: 0,
