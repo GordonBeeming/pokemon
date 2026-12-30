@@ -255,7 +255,7 @@ describe('BinderRow', () => {
         {
           binderId: 'binder-1',
           slotId: hasWaitingTarget ? 'p2:0:0' : 'p3:1:1',
-          addCopy: false,
+          addCopy: true,
           ordered: true,
           expectedRevision: 7,
         },

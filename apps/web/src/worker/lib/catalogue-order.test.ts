@@ -1,12 +1,17 @@
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
-import { searchCards, listSetFacets, getCardDetail } from './catalogue';
+import {
+  searchCards,
+  listSetFacets,
+  getCardDetail,
+  listNationalPokedexCoverage,
+} from './catalogue';
 import {
   incrementCollectionQuantity,
   patchCollectionNotes,
   setCollectionState,
 } from './collection';
-import { createBinder, placeCard, setBinderOrderStatus } from './binders';
+import { createBinder, insertBinderEntries, placeCard, setBinderOrderStatus } from './binders';
 import { cardIdSchema } from '@pokedex/shared';
 import { applyAllMigrations, sqliteD1 } from './d1-test-helper';
 const databases: DatabaseSync[] = [];
@@ -258,17 +263,29 @@ describe('catalogue ownership ordering', () => {
 it('shows active orders to their owner without counting them as owned or missing', async () => {
   const db = setup();
   const binder = await createBinder(db, 'owner', 'Orders', { kind: '2x2', rows: 2, columns: 2 });
-  const [page] = binder.pages;
-  if (!page) throw new Error('Missing binder page');
-  const ordered = await placeCard(
+  const at = { page: 0, row: 0, column: 0 };
+  const target = await insertBinderEntries(
     db,
     'owner',
-    'card-1',
-    binder.version.binderId,
-    `${page.id}:0:0`,
-    false,
+    binder.version.id,
+    at,
+    [
+      {
+        kind: 'exact-card',
+        cardId: cardIdSchema.parse('card-1'),
+        startsNewPage: false,
+      },
+    ],
     binder.version.revision,
-    true,
+  );
+  const ordered = await setBinderOrderStatus(
+    db,
+    'owner',
+    binder.version.id,
+    at,
+    'card-1',
+    'ordered',
+    target.version.revision,
   );
   // Seed provenance to exercise the inspector's detail response as well.
   await db.prepare("UPDATE catalogue_cards SET is_custom=1 WHERE id='card-1'").run();
@@ -305,4 +322,45 @@ it('shows active orders to their owner without counting them as owned or missing
   const after = await searchCards(db, 'owner', { ...filters, owned: false });
   expect(after.cards.find((c) => c.id === 'card-1')?.ordered).toBeUndefined();
   expect(after.total).toBe(33);
+});
+
+it('ranks a newly added ordered copy first by collection addition', async () => {
+  const db = setup();
+  const binder = await createBinder(db, 'owner', 'Orders', { kind: '2x2', rows: 2, columns: 2 });
+  const [page] = binder.pages;
+  if (!page) throw new Error('Missing binder page');
+  const ordered = await placeCard(
+    db,
+    'owner',
+    'card-1',
+    binder.version.binderId,
+    `${page.id}:0:0`,
+    true,
+    binder.version.revision,
+    true,
+  );
+  const list = await searchCards(db, 'owner', {
+    owned: true,
+    includeOrdered: true,
+    limit: 4,
+    offset: 0,
+  });
+  expect(list.cards[0]).toMatchObject({ id: 'card-1', ordered: true, collection: { quantity: 1 } });
+  expect((await searchCards(db, 'owner', { limit: 1, offset: 0 })).cards[0]?.id).toBe('card-1');
+  expect((await listNationalPokedexCoverage(db, 'owner', [7]))[0]?.ownedCards).toBe(3);
+  await setBinderOrderStatus(
+    db,
+    'owner',
+    binder.version.id,
+    { page: 0, row: 0, column: 0 },
+    'card-1',
+    'cancelled',
+    ordered.version.revision,
+    true,
+  );
+  expect(
+    (await searchCards(db, 'owner', { owned: true, limit: 4, offset: 0 })).cards.some(
+      (c) => c.id === 'card-1',
+    ),
+  ).toBe(false);
 });

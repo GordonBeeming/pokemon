@@ -839,8 +839,7 @@ export const cardPlaceRequestSchema = z
     ordered: z.literal(true).optional(),
     expectedRevision: z.number().int().nonnegative(),
   })
-  .strict()
-  .refine((input) => !input.ordered || !input.addCopy);
+  .strict();
 export type CardPlaceRequest = z.infer<typeof cardPlaceRequestSchema>;
 
 export const inactiveBinderTargetSchema = z

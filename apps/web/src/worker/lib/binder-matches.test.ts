@@ -9,6 +9,7 @@ import {
   placeCard,
   setBinderOrderStatus,
 } from './binders';
+import { listBinderOrders } from './binder-orders';
 import { applyAllMigrations, sqliteD1 } from './d1-test-helper';
 import { getCollectionState, setCollectionState } from './collection';
 import { cardIdSchema } from '@pokedex/shared';
@@ -432,7 +433,7 @@ describe('listInactiveBinderTargets', () => {
 });
 
 it.each([false, true])(
-  'adds an incoming order at an empty pocket or matching target (%s)',
+  'counts a shortcut order at an empty pocket or matching target (%s)',
   async (matching) => {
     const db = setup();
     const created = await createBinder(db, 'owner', 'Binder', { kind: '2x2', rows: 2, columns: 2 });
@@ -458,7 +459,8 @@ it.each([false, true])(
       orderedCardId: 'squirtle-1',
       assignedCardId: null,
     });
-    expect(await getCollectionState(db, 'owner', 'squirtle-1')).toBeNull();
+    expect((await getCollectionState(db, 'owner', 'squirtle-1'))?.quantity).toBe(1);
+    expect((await listBinderOrders(db, 'owner', '', 0)).orders[0]?.hasOwnedCopy).toBe(true);
     await expect(add(ready.version.revision)).rejects.toMatchObject({
       code: 'binder_revision_conflict',
     });

@@ -67,6 +67,7 @@ export function usePlaceCard(cardId: string) {
       // binder this card was just placed into.
       void queryClient.invalidateQueries({ queryKey: ['binders'] });
       void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.summary() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.pokedex.national() });
     },
   });
 }

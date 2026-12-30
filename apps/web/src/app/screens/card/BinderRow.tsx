@@ -108,7 +108,7 @@ export function BinderRow({
       await place.mutateAsync({
         binderId: match.binderId,
         slotId: slot.slotId,
-        addCopy: !ordered && looseCopies === 0,
+        addCopy: ordered || looseCopies === 0,
         ...(ordered ? { ordered: true } : {}),
         expectedRevision: page.version.revision,
       });

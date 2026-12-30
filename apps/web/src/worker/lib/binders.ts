@@ -3213,7 +3213,23 @@ function assignmentUpdateStatement(
     .bind(cardId, pageId, at.row, at.column);
 }
 
-/** Incoming orders are target coverage, not owned inventory. Receiving is atomic. */
+function markOrderedStatement(
+  db: D1Database,
+  cardId: string,
+  pageId: string,
+  at: BinderSlotLocation,
+  now: number,
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `UPDATE binder_slots SET ordered_card_id=?1,ordered_at=?2,
+         ordered_add_copy=CASE WHEN assigned_card_id=?1 THEN 0 ELSE 1 END,assigned_card_id=NULL
+       WHERE binder_page_id=?3 AND row_index=?4 AND column_index=?5`,
+    )
+    .bind(cardId, now, pageId, at.row, at.column);
+}
+
+/** Receiving reuses a counted copy or adds an incoming one in the same batch. */
 export async function setBinderOrderStatus(
   db: D1Database,
   ownerId: string,
@@ -3252,13 +3268,7 @@ export async function setBinderOrderStatus(
   const now = nowSeconds();
   const statements: D1PreparedStatement[] = [assignableSlotAssertion(db, page.id, at)];
   if (status === 'ordered') {
-    statements.push(
-      db
-        .prepare(
-          `UPDATE binder_slots SET ordered_card_id=?1,ordered_at=?2,ordered_add_copy=CASE WHEN assigned_card_id=?1 THEN 0 ELSE 1 END,assigned_card_id=NULL WHERE binder_page_id=?3 AND row_index=?4 AND column_index=?5`,
-        )
-        .bind(cardId, now, page.id, at.row, at.column),
-    );
+    statements.push(markOrderedStatement(db, cardId, page.id, at, now));
   } else if (status === 'cancelled') {
     statements.push(
       db
@@ -3906,6 +3916,7 @@ export async function placeCard(
       assigned_card_id: string | null;
       ordered_card_id: string | null;
     }>();
+  // The inspector's order shortcut adds inventory even for older tabs that send addCopy=false.
   if (targetSlot?.entry_kind === 'empty')
     return placeCardIntoEmptySlot(
       db,
@@ -3913,14 +3924,14 @@ export async function placeCard(
       versionId,
       at,
       cardId,
-      addCopy,
+      addCopy || ordered,
       requestedRevision,
       ordered,
     );
   if (ordered) {
     if (!targetSlot || targetSlot.assigned_card_id || targetSlot.ordered_card_id)
       domainError('binder_slot_not_found');
-    return setBinderOrderStatus(db, ownerId, versionId, at, cardId, 'ordered', requestedRevision);
+    return placeCardWithNewCopy(db, ownerId, versionId, at, cardId, requestedRevision, true);
   }
   if (!addCopy)
     return setBinderEntryAssignment(db, ownerId, versionId, at, cardId, requestedRevision);
@@ -3968,37 +3979,30 @@ async function placeCardIntoEmptySlot(
     .bind(page.id, at.row, at.column);
   const convertToExactCard = db
     .prepare(
-      `UPDATE binder_slots SET entry_kind = 'exact-card', card_id = ?1,
-         assigned_card_id = CASE WHEN ?5 IS NULL THEN ?1 END,
-         ordered_card_id = CASE WHEN ?5 IS NOT NULL THEN ?1 END,
-         ordered_at = ?5, ordered_add_copy = 1
+      `UPDATE binder_slots SET entry_kind = 'exact-card', card_id = ?1, assigned_card_id = ?1
          WHERE binder_page_id = ?2 AND row_index = ?3 AND column_index = ?4 AND entry_kind = 'empty'`,
     )
-    .bind(cardId, page.id, at.row, at.column, ordered ? now : null);
+    .bind(cardId, page.id, at.row, at.column);
   // additionalCopies is deliberately omitted even on the addCopy path: the
   // increment statement runs earlier in this same batch, so by the time this
   // assertion's live SELECT reads collection_cards.quantity it already
   // reflects the pending add - counting it a second time here would let one
   // more copy get assigned than the owner actually has.
   const mutationId = crypto.randomUUID();
-  const statements = ordered
-    ? [emptySlotAssertion]
-    : addCopy
-      ? [
-          quantityCapAssertion(db, ownerId, cardId, 1),
-          incrementQuantityStatement(db, ownerId, cardId, 1, mutationId, now),
-          appliedEventInsert(db, ownerId, cardId, mutationId, 1, 'add', now),
-          emptySlotAssertion,
-          assignmentQuantityAssertion(db, ownerId, version, page.id, at, cardId),
-        ]
-      : [
-          emptySlotAssertion,
-          assignmentQuantityAssertion(db, ownerId, version, page.id, at, cardId),
-        ];
+  const statements = addCopy
+    ? [
+        quantityCapAssertion(db, ownerId, cardId, 1),
+        incrementQuantityStatement(db, ownerId, cardId, 1, mutationId, now),
+        appliedEventInsert(db, ownerId, cardId, mutationId, 1, 'add', now),
+        emptySlotAssertion,
+        assignmentQuantityAssertion(db, ownerId, version, page.id, at, cardId),
+      ]
+    : [emptySlotAssertion, assignmentQuantityAssertion(db, ownerId, version, page.id, at, cardId)];
   try {
     await runVersionBatch(db, ownerId, versionId, version.revision, false, [
       ...statements,
       convertToExactCard,
+      ...(ordered ? [markOrderedStatement(db, cardId, page.id, at, now)] : []),
       ...revisionStatements(db, version, now),
     ]);
   } catch (error) {
@@ -4024,6 +4028,7 @@ async function placeCardWithNewCopy(
   at: BinderSlotLocation,
   cardId: string,
   requestedRevision: number,
+  ordered = false,
 ): Promise<BinderMutationResult> {
   const version = await readVersion(db, ownerId, versionId);
   requireEditable(version);
@@ -4041,6 +4046,7 @@ async function placeCardWithNewCopy(
       assignableSlotAssertion(db, page.id, at),
       assignmentQuantityAssertion(db, ownerId, version, page.id, at, cardId),
       assignmentUpdateStatement(db, cardId, page.id, at),
+      ...(ordered ? [markOrderedStatement(db, cardId, page.id, at, now)] : []),
       ...revisionStatements(db, version, now),
     ]);
   } catch (error) {
