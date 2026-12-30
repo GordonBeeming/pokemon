@@ -23,10 +23,9 @@ export function WantedControl({
           to="/wanted"
           search={{
             scope: 'all',
-            includeUnfilled: false,
             placement: 'all',
             q: '',
-            sort: 'binder',
+            sort: 'pokedex',
             offset: 0,
           }}
         >

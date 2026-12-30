@@ -7,7 +7,6 @@ import { apiFetch } from '../client';
 export interface WantedFilters {
   scope: string;
   placement?: 'all' | 'placed' | 'not-placed' | 'ordered';
-  includeUnfilled: boolean;
   q: string;
   sort: 'binder' | 'name' | 'newest' | 'pokedex' | 'set';
   offset: number;
@@ -17,7 +16,6 @@ export function useWantedList(filters: WantedFilters, enabled = true, missing = 
     ...(missing ? { missing: 'true' } : {}),
     scope: filters.scope,
     placement: filters.placement ?? 'all',
-    includeUnfilled: filters.includeUnfilled,
     q: filters.q,
     sort: filters.sort,
   };
@@ -27,7 +25,7 @@ export function useWantedList(filters: WantedFilters, enabled = true, missing = 
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }) =>
       apiFetch(
-        `/api/wanted?${new URLSearchParams({ ...criteria, includeUnfilled: String(criteria.includeUnfilled), offset: String(pageParam) })}`,
+        `/api/wanted?${new URLSearchParams({ ...criteria, offset: String(pageParam) })}`,
         z.object({ ok: z.literal(true), list: wantedListSchema }),
         { signal },
       ).then((d) => d.list),

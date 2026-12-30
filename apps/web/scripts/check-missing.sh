@@ -64,16 +64,17 @@ flow=$(cat <<'JS'
   for (const el of document.querySelectorAll('.wanted-filters input,.wanted-filters select')) await reachable(el)
   async function checkSort() {
     const sort = document.querySelectorAll('.wanted-filters select')[2]
-    check(sort.value === 'binder', 'Expected Binder order by default')
+    const expected = location.pathname === '/wanted' ? 'pokedex' : 'binder'
+    check(sort.value === expected, 'Unexpected default sort')
     const snapshot = () => [...document.querySelectorAll('.wanted-item')].map(el => el.innerText).join('|')
     const original = snapshot()
-    for (const value of ['name','binder']) {
+    for (const value of ['name',expected]) {
       sort.value = value
       sort.dispatchEvent(new Event('change',{bubbles:true}))
       await until(() => new URL(location.href).searchParams.get('sort') === value && visible('.wanted-item'))
       fits()
     }
-    check(snapshot() === original, 'Binder order changed after switching sorts')
+    check(snapshot() === original, 'Default order changed after switching sorts')
   }
   await checkSort()
   const input = visible(filters + 'input[type=search]')
@@ -126,6 +127,7 @@ flow=$(cat <<'JS'
   await until(() => location.pathname === '/catalogue' && new URL(location.href).searchParams.get('energy'))
   fits()
   await nav('wanted')
+  check(!visible('.wanted-toggle') && !location.search.includes('includeUnfilled'), 'Obsolete target toggle')
   await checkSort()
   fullColour()
   check(document.body.innerText.includes('✅'), 'Missing placement tick')
@@ -144,5 +146,5 @@ for size in 390x844 844x390 768x1024 1024x768 1440x960; do
   browser page navigate "$page" "$origin/binders/$binder"
   result=$(browser page eval "$page" "$flow" --raw)
   echo "$size $result"
-  [[ "$result" == passed ]]
+  [[ "$result" == passed ]] || exit 1
 done

@@ -2108,7 +2108,7 @@ function BinderListLinks({
         className="wanted-binder-link"
         to="/wanted"
         onClick={onNavigate}
-        search={{ ...search, includeUnfilled: false, offset: 0 }}
+        search={{ ...search, sort: 'pokedex', offset: 0 }}
       >
         Wanted
       </Link>

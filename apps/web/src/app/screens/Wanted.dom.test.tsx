@@ -134,9 +134,8 @@ afterEach(() => {
 function Page({ missing = false }: { missing?: boolean }) {
   const [search, setSearch] = useState<WantedFilters>({
     scope: 'all',
-    includeUnfilled: false,
     q: '',
-    sort: 'binder',
+    sort: missing ? 'binder' : 'pokedex',
     offset: 0,
   });
   return <Wanted missing={missing} search={search} onSearch={setSearch} />;
@@ -152,10 +151,8 @@ for (const [device, width, height] of [
     Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
     Object.defineProperty(window, 'innerHeight', { value: height, configurable: true });
     act(() => root.render(<Page />));
-    const toggle = container.querySelector<HTMLInputElement>('input[type="checkbox"]');
-    if (!toggle) throw new Error('Missing target toggle');
-    expect(toggle.checked).toBe(false);
-    expect(toggle.disabled).toBe(true);
+    expect(container.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(container.textContent).not.toContain('Include unfilled targets');
     const scope = container.querySelector('select');
     if (!scope) throw new Error('Missing scope');
     act(() => {
@@ -163,9 +160,8 @@ for (const [device, width, height] of [
       scope.dispatchEvent(new Event('change', { bubbles: true }));
     });
     expect(mocks.list.mock.lastCall?.[0].scope).toBe('binder');
-    expect(toggle.disabled).toBe(false);
-    act(() => toggle.click());
-    expect(mocks.list.mock.lastCall?.[0].includeUnfilled).toBe(true);
+    expect(container.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(mocks.list.mock.lastCall?.[0].sort).toBe('pokedex');
     const remove = container.querySelector<HTMLButtonElement>(
       'button[aria-label^="Remove Squirtle"]',
     );

@@ -30,12 +30,10 @@ export function Wanted({
     binders.data.some((b) => b.id === search.scope)
       ? search.scope
       : 'all';
-  const canInclude = !missing && scope !== 'all' && scope !== 'general';
-  const normalized = { ...search, scope, includeUnfilled: canInclude && search.includeUnfilled };
+  const normalized = { ...search, scope };
   useEffect(() => {
-    if (scope !== search.scope || normalized.includeUnfilled !== search.includeUnfilled)
-      onSearch({ ...normalized, offset: 0 });
-  }, [scope, search, onSearch, normalized.includeUnfilled]);
+    if (scope !== search.scope) onSearch({ ...search, scope, offset: 0 });
+  }, [scope, search, onSearch]);
   const needsBinders = search.scope !== 'all' && search.scope !== 'general';
   const list = useWantedList(normalized, !needsBinders || binders.data !== undefined, missing);
   const mutation = useSetWanted();
@@ -63,18 +61,7 @@ export function Wanted({
       <div className="wanted-filters">
         <label>
           {missing ? 'Binder' : 'List'}
-          <select
-            value={scope}
-            onChange={(e) =>
-              change({
-                scope: e.target.value,
-                includeUnfilled:
-                  e.target.value === 'general' || e.target.value === 'all'
-                    ? false
-                    : normalized.includeUnfilled,
-              })
-            }
-          >
+          <select value={scope} onChange={(e) => change({ scope: e.target.value })}>
             <option value="all">{missing ? 'All binders' : 'All lists'}</option>
             {!missing && <option value="general">General</option>}
             {binders.data?.map((b) => (
@@ -141,19 +128,6 @@ export function Wanted({
           </select>
         </label>
       </div>
-      {!missing && (
-        <label className="wanted-toggle">
-          <input
-            type="checkbox"
-            checked={normalized.includeUnfilled}
-            disabled={!canInclude}
-            onChange={(e) => change({ includeUnfilled: e.target.checked })}
-          />
-          {canInclude
-            ? 'Include unfilled targets for this binder'
-            : 'Include unfilled targets (choose a binder)'}
-        </label>
-      )}
       {mutation.isError ? <p role="alert">Could not update the wanted list. Try again.</p> : null}
       {needsBinders && binders.isError ? (
         <p role="alert">
@@ -175,7 +149,6 @@ export function Wanted({
         <>
           <p role="status">
             {total} {total === 1 ? 'item' : 'items'}
-            {normalized.includeUnfilled ? ' · including unfilled targets' : ''}
           </p>
           {entries.length === 0 ? (
             <div className="wanted-empty">
@@ -184,10 +157,7 @@ export function Wanted({
               ) : (
                 <>
                   <h2>No matching wants</h2>
-                  <p>
-                    Open a card and mark it as wanted for General or a binder. You can also include
-                    unfilled binder targets above.
-                  </p>
+                  <p>Open a card and mark it as wanted for General or a binder.</p>
                   <Link to="/catalogue" search={catalogueSearch.parse({})}>
                     Find cards
                   </Link>

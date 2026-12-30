@@ -82,10 +82,9 @@ export function Home({
             to="/wanted"
             search={{
               scope: 'all',
-              includeUnfilled: false,
               placement: 'all',
               q: '',
-              sort: 'binder',
+              sort: 'pokedex',
               offset: 0,
             }}
           >

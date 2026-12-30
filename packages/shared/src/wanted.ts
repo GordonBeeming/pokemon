@@ -7,21 +7,26 @@ export const wantedMutationSchema = z
     wanted: z.boolean(),
   })
   .strict();
-export const wantedQuerySchema = z.object({
-  missing: z
-    .enum(['true', 'false'])
-    .transform((v) => v === 'true')
-    .optional(),
-  scope: z.string().min(1).max(128).default('all'),
-  placement: z.enum(['all', 'placed', 'not-placed', 'ordered']).default('all'),
-  includeUnfilled: z
-    .enum(['true', 'false'])
-    .default('false')
-    .transform((v) => v === 'true'),
-  q: z.string().trim().max(200).default(''),
-  sort: z.enum(['binder', 'newest', 'name', 'pokedex', 'set']).default('binder'),
-  offset: z.coerce.number().int().min(0).max(1000000).default(0),
-});
+export const wantedQuerySchema = z
+  .object({
+    missing: z
+      .enum(['true', 'false'])
+      .transform((v) => v === 'true')
+      .optional(),
+    scope: z.string().min(1).max(128).default('all'),
+    placement: z.enum(['all', 'placed', 'not-placed', 'ordered']).default('all'),
+    includeUnfilled: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
+    q: z.string().trim().max(200).default(''),
+    sort: z.enum(['binder', 'newest', 'name', 'pokedex', 'set']).optional(),
+    offset: z.coerce.number().int().min(0).max(1000000).default(0),
+  })
+  .transform((query) => ({
+    ...query,
+    sort: query.sort ?? (query.missing ? ('binder' as const) : ('pokedex' as const)),
+  }));
 export type WantedQuery = z.infer<typeof wantedQuerySchema>;
 export const wantedScopesSchema = z.array(
   z.object({ scope: z.string(), binderName: z.string().nullable(), createdAt: z.number().int() }),

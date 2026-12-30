@@ -379,7 +379,7 @@ it('previews energy with a visible representative or a compatible same-binder wa
   );
 });
 
-it('defaults both lists to the first matching pocket in page, row and column order', async () => {
+it('keeps Missing in pocket order and allows an explicit binder sort on Wanted', async () => {
   const { db, binder, list } = await setup();
   const scope = binder.version.binderId;
   await insertBinderEntries(
@@ -403,7 +403,7 @@ it('defaults both lists to the first matching pocket in page, row and column ord
   expect((await list({ ...missing, offset: '3' })).entries.map((e) => e.pokedexNumber)).toEqual([
     4, 25,
   ]);
-  expect((await list()).entries.map((e) => [e.scope, e.cardId])).toEqual([
+  expect((await list({ sort: 'binder' })).entries.map((e) => [e.scope, e.cardId])).toEqual([
     [scope, 'squirtle'],
     [scope, 'chikorita'],
     ['general', 'chikorita'],
@@ -411,5 +411,36 @@ it('defaults both lists to the first matching pocket in page, row and column ord
   expect((await list({ scope, sort: 'name' })).entries.map((e) => e.cardId)).toEqual([
     'chikorita',
     'squirtle',
+  ]);
+});
+
+it('sorts a replacement by Pokédex number even when its pocket holds another printing', async () => {
+  const { db, database, binder, list } = await setup();
+  const scope = binder.version.binderId;
+  database.exec(`INSERT INTO catalogue_cards(id,name,language,category,set_id,set_name,number,pokedex_number,created_at,updated_at)
+    VALUES ('replacement','Squirtle','en','pokemon','other','Other','1',7,1,1)`);
+  await insertBinderEntries(
+    db,
+    'a',
+    binder.version.id,
+    { page: 0, row: 0, column: 0 },
+    [
+      { kind: 'exact-card', cardId: cardIdSchema.parse('chikorita'), startsNewPage: false },
+      { kind: 'exact-card', cardId: cardIdSchema.parse('squirtle'), startsNewPage: false },
+    ],
+    binder.version.revision,
+  );
+  database
+    .prepare("UPDATE binder_slots SET assigned_card_id=card_id WHERE card_id='squirtle'")
+    .run();
+  await setWanted(db, 'a', 'chikorita', scope, true);
+  await setWanted(db, 'a', 'replacement', scope, true);
+  const queries: Record<string, string>[] = [{}, { scope }];
+  for (const query of queries) {
+    expect((await list(query)).entries.map((e) => e.cardId)).toEqual(['replacement', 'chikorita']);
+  }
+  expect((await list({ scope, sort: 'binder' })).entries.map((e) => e.cardId)).toEqual([
+    'chikorita',
+    'replacement',
   ]);
 });
