@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { cardIdSchema } from '@pokedex/shared';
-import type { BinderPageView, ResolvedCard } from '../../api/queries/binders';
+import type { BinderPageView, BinderSlotView, ResolvedCard } from '../../api/queries/binders';
 import {
   capacityDescription,
   changedPockets,
   parseSlotId,
   pocketState,
+  pocketCopyTarget,
   pocketTargetDescription,
   pocketTitle,
   slotIdOf,
@@ -222,3 +223,51 @@ describe('spreadGeometry', () => {
     expect(spreadGeometry(1100, 4, 1).pocketWidth).toBeLessThan(SPREAD_MIN_POCKET);
   });
 });
+
+it.each([
+  [
+    { entryKind: 'exact-card', cardId: 'print-1' },
+    { kind: 'exact-card', cardId: 'print-1' },
+  ],
+  [
+    { entryKind: 'pokemon', pokemonNumber: 7 },
+    { kind: 'pokemon', pokemonNumber: 7 },
+  ],
+  [
+    { entryKind: 'set', setId: 'base', setLanguage: 'ja' },
+    { kind: 'set', setId: 'base', setLanguage: 'ja' },
+  ],
+  [
+    { entryKind: 'illustrator', groupKey: 'tayu' },
+    { kind: 'illustrator', key: 'tayu' },
+  ],
+  [
+    { entryKind: 'trainer', groupKey: 'brock' },
+    { kind: 'trainer', key: 'brock' },
+  ],
+  [
+    { entryKind: 'energy', groupKey: 'special' },
+    { kind: 'energy', key: 'special' },
+  ],
+  [
+    { entryKind: 'reserved', label: 'Promos' },
+    { kind: 'reserved', label: 'Promos' },
+  ],
+] satisfies Array<[Partial<BinderSlotView>, Record<string, unknown>]>)(
+  'copies only the target fields for %o',
+  (slot, target) => {
+    expect(
+      pocketCopyTarget({
+        pageId: 'page-1',
+        row: 0,
+        column: 0,
+        cardId: null,
+        assignedCardId: 'placed-card',
+        orderedCardId: 'ordered-card',
+        startsNewPage: true,
+        rotation: 90,
+        ...slot,
+      }),
+    ).toEqual(target.kind === 'reserved' ? target : { ...target, startsNewPage: false });
+  },
+);

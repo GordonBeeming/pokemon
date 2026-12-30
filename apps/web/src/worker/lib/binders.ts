@@ -22,6 +22,7 @@ import {
   type BinderPastePreview,
   type BinderPasteRequest,
   binderPasteRequestSchema,
+  type BinderPocketPasteRequest,
   type BinderPokemonShortage,
   type BinderReadyToPlace,
   binderSearchQuerySchema,
@@ -2314,7 +2315,11 @@ function slotEntry(slot: MaterializedSlot): BinderEntry | null {
   return { kind, pokemonNumber: slot.pokemon_number, startsNewPage: slot.starts_new_page === 1 };
 }
 
-async function materializedSlots(db: D1Database, versionId: string): Promise<MaterializedSlot[]> {
+async function materializedSlots(
+  db: D1Database,
+  versionId: string,
+  at?: BinderSlotLocation,
+): Promise<MaterializedSlot[]> {
   const result = await db
     .prepare(
       `SELECT slot.binder_page_id, slot.row_index, slot.column_index, slot.card_id,
@@ -2324,9 +2329,10 @@ async function materializedSlots(db: D1Database, versionId: string): Promise<Mat
         page.position AS page_position, page.kind AS page_kind
        FROM binder_slots slot JOIN binder_pages page ON page.id = slot.binder_page_id
        WHERE page.binder_version_id = ?1
+         ${at ? 'AND page.position = ?2 AND slot.row_index = ?3 AND slot.column_index = ?4' : ''}
        ORDER BY page.position, slot.row_index, slot.column_index`,
     )
-    .bind(versionId)
+    .bind(versionId, ...(at ? [at.page, at.row, at.column] : []))
     .all<MaterializedSlot>();
   return result.results;
 }
@@ -2897,6 +2903,33 @@ export async function insertBinderEntries(
     ...entries.map((entry) => ({ entry, assignedCardId: null })),
     ...current.slice(index + (entries.length > 0 && current[index] === null ? 1 : 0)),
   ]);
+}
+
+/** Replace one pocket in place so adjacent pockets and bookmarks stay anchored. */
+export async function pasteBinderPocket(
+  db: D1Database,
+  ownerId: string,
+  versionId: string,
+  { at, target, confirmReplace, expectedRevision: requestedRevision }: BinderPocketPasteRequest,
+): Promise<BinderMutationResult> {
+  const version = await readVersion(db, ownerId, versionId);
+  requireEditable(version);
+  expectedRevision(version, requestedRevision);
+  validateLocation(version, at);
+  const [slot] = await materializedSlots(db, versionId, at);
+  if (!slot) domainError('binder_slot_not_found');
+  const clearsPageBreak = slot.starts_new_page === 1 && target.kind === 'reserved';
+  if ((slot.assigned_card_id || slot.ordered_card_id || clearsPageBreak) && !confirmReplace)
+    domainError('binder_paste_confirmation_required');
+  if (target.kind === 'exact-card') await requireCard(db, ownerId, target.cardId);
+  await requireGroups(db, [target]);
+  const entry =
+    target.kind === 'reserved' ? target : { ...target, startsNewPage: slot.starts_new_page === 1 };
+  await runVersionBatch(db, ownerId, versionId, version.revision, false, [
+    ...rewriteSlotsStatements(db, [slot], [{ entry }], new Set(), new Set(), true),
+    ...revisionStatements(db, version, nowSeconds()),
+  ]);
+  return mutationResult(db, ownerId, versionId, [at.page]);
 }
 
 async function planBinderPaste(

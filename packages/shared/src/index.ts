@@ -524,6 +524,19 @@ export const binderEntrySchema = z.discriminatedUnion('kind', [
 ]);
 export type BinderEntry = z.infer<typeof binderEntrySchema>;
 
+export type BinderPocketTarget = Exclude<BinderEntry, { kind: 'empty' }>;
+export const binderPocketTargetSchema = binderEntrySchema.refine(
+  (entry): entry is BinderPocketTarget => entry.kind !== 'empty',
+);
+export const binderPocketPasteRequestSchema = binderRevisionRequestSchema
+  .extend({
+    at: binderSlotLocationSchema,
+    target: binderPocketTargetSchema,
+    confirmReplace: z.boolean().default(false),
+  })
+  .strict();
+export type BinderPocketPasteRequest = z.infer<typeof binderPocketPasteRequestSchema>;
+
 export const binderInsertRequestSchema = binderRevisionRequestSchema
   .extend({
     at: binderSlotLocationSchema,

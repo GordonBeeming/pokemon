@@ -27,7 +27,7 @@ afterEach(async () => {
 });
 
 const handlers = (): Record<
-  Exclude<PocketActionKey, 'ordered' | 'received' | 'rotate'>,
+  Exclude<PocketActionKey, 'ordered' | 'received' | 'rotate' | 'copy-target' | 'paste-target'>,
   () => void
 > => ({
   view: vi.fn(),
@@ -96,12 +96,14 @@ describe('pocketActionItems', () => {
       editable: true,
       hasCard: true,
       hasClipboard: true,
-      on: handlers(),
+      on: { ...handlers(), 'copy-target': vi.fn(), 'paste-target': vi.fn() },
     });
     expect(items.map((item) => item.label)).toEqual([
       'View card',
       'Find cards',
       'Move',
+      'Copy',
+      'Paste target',
       'Change target',
       'Insert / shift',
       'Paste here',
@@ -112,6 +114,8 @@ describe('pocketActionItems', () => {
       'eye',
       'magnifier',
       'move',
+      'copy',
+      'paste-target',
       'swap',
       'insert',
       'paste',
@@ -128,7 +132,7 @@ describe('pocketActionItems', () => {
       editable: true,
       hasCard: false,
       hasClipboard: false,
-      on: handlers(),
+      on: { ...handlers(), 'copy-target': undefined, 'paste-target': undefined },
     });
     expect(withoutClipboard.map((item) => item.label)).toEqual([
       'Insert targets here',
@@ -159,9 +163,9 @@ describe('pocketActionItems', () => {
       editable: false,
       hasCard: true,
       hasClipboard: true,
-      on: handlers(),
+      on: { ...handlers(), 'copy-target': vi.fn(), 'paste-target': vi.fn() },
     });
-    expect(items.map((item) => item.label)).toEqual(['View card', 'Bookmark']);
+    expect(items.map((item) => item.label)).toEqual(['View card', 'Copy', 'Bookmark']);
   });
 });
 

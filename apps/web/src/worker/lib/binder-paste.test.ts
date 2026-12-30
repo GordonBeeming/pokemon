@@ -6,9 +6,12 @@ import {
   createBinder,
   getBinderVersion,
   pasteBinderCards,
+  pasteBinderPocket,
+  insertBinderEntries,
   previewBinderPaste,
   reserveBinderPage,
   setBinderSlot,
+  setBinderOrderStatus,
   setBinderEntryAssignment,
 } from './binders';
 const databases: DatabaseSync[] = [];
@@ -209,4 +212,134 @@ it('rejects stale revisions, missing cards, wrong owners and overflow without pa
   const unchanged = await getBinderVersion(db, 'owner', binder.version.id);
   expect(unchanged.version.revision).toBe(request.expectedRevision);
   expect(unchanged.pages[0]?.slots.every((slot) => slot.cardId === null)).toBe(true);
+});
+
+it('pastes one illustrator target in place and only releases the confirmed destination copy', async () => {
+  const { db, database, binder } = await setup();
+  const source = { page: 0, row: 0, column: 0 };
+  const at = { page: 1, row: 0, column: 0 };
+  const versionId = binder.version.id;
+  database.exec("UPDATE catalogue_cards SET artist_key = 'artist' WHERE id = 'a'");
+  const target = { kind: 'illustrator', key: 'artist', startsNewPage: false } as const;
+  const inserted = await insertBinderEntries(
+    db,
+    'owner',
+    versionId,
+    source,
+    [target],
+    binder.version.revision,
+  );
+  const placed = await setBinderSlot(
+    db,
+    'owner',
+    versionId,
+    at.page,
+    at.row,
+    at.column,
+    'a',
+    inserted.version.revision,
+    { action: 'existing' },
+  );
+  const input = { at, target, expectedRevision: placed.version.revision, confirmReplace: false };
+  await expect(pasteBinderPocket(db, 'owner', versionId, input)).rejects.toMatchObject({
+    code: 'binder_paste_confirmation_required',
+  });
+  await expect(
+    pasteBinderPocket(db, 'other', versionId, { ...input, confirmReplace: true }),
+  ).rejects.toMatchObject({
+    code: 'binder_version_not_found',
+  });
+  const saved = await pasteBinderPocket(db, 'owner', versionId, { ...input, confirmReplace: true });
+  expect(saved.pages).toHaveLength(1);
+  expect(saved.pages[0]?.slots[0]).toMatchObject({
+    entryKind: 'illustrator',
+    groupKey: 'artist',
+    assignedCardId: null,
+    orderedCardId: null,
+  });
+  expect(saved.pages[0]?.slots[1]?.entryKind).toBe('empty');
+  expect((await getBinderVersion(db, 'owner', versionId)).pages[0]?.slots[0]).toMatchObject({
+    entryKind: 'illustrator',
+    groupKey: 'artist',
+  });
+  expect(database.prepare("SELECT quantity FROM collection_cards WHERE card_id='a'").get()).toEqual(
+    { quantity: 1 },
+  );
+  await expect(
+    pasteBinderPocket(db, 'owner', versionId, { ...input, confirmReplace: true }),
+  ).rejects.toMatchObject({
+    code: 'binder_revision_conflict',
+  });
+});
+
+it('preserves the destination page break for card targets and confirms removing it for a reserved sleeve', async () => {
+  const { db, binder } = await setup();
+  const at = { page: 1, row: 0, column: 0 };
+  const versionId = binder.version.id;
+  const inserted = await insertBinderEntries(
+    db,
+    'owner',
+    versionId,
+    at,
+    [{ kind: 'exact-card', cardId: cardIdSchema.parse('b'), startsNewPage: true }],
+    binder.version.revision,
+  );
+  const ordered = await setBinderOrderStatus(
+    db,
+    'owner',
+    versionId,
+    at,
+    'b',
+    'ordered',
+    inserted.version.revision,
+  );
+  const input = {
+    at,
+    target: { kind: 'pokemon', pokemonNumber: 1, startsNewPage: false } as const,
+    expectedRevision: ordered.version.revision,
+    confirmReplace: false,
+  };
+  await expect(pasteBinderPocket(db, 'owner', versionId, input)).rejects.toMatchObject({
+    code: 'binder_paste_confirmation_required',
+  });
+  const replaced = await pasteBinderPocket(db, 'owner', versionId, {
+    ...input,
+    confirmReplace: true,
+  });
+  expect(replaced.pages[0]?.slots[0]).toMatchObject({
+    entryKind: 'pokemon',
+    startsNewPage: true,
+    orderedCardId: null,
+    assignedCardId: null,
+  });
+  const reservation = {
+    ...input,
+    target: { kind: 'reserved', label: 'Promos' } as const,
+    expectedRevision: replaced.version.revision,
+  };
+  await expect(pasteBinderPocket(db, 'owner', versionId, reservation)).rejects.toMatchObject({
+    code: 'binder_paste_confirmation_required',
+  });
+  const reserved = await pasteBinderPocket(db, 'owner', versionId, {
+    ...reservation,
+    confirmReplace: true,
+  });
+  expect(reserved.pages[0]?.slots[0]).toMatchObject({
+    entryKind: 'reserved',
+    label: 'Promos',
+    startsNewPage: false,
+  });
+});
+
+it('cannot paste a private exact card owned by another collector', async () => {
+  const { db, binder, database, request } = await setup();
+  database.exec("UPDATE catalogue_cards SET owner_id = 'other' WHERE id = 'b'");
+  await expect(
+    pasteBinderPocket(db, 'owner', binder.version.id, {
+      at: request.at,
+      target: { kind: 'exact-card', cardId: cardIdSchema.parse('b'), startsNewPage: false },
+      expectedRevision: request.expectedRevision,
+      confirmReplace: true,
+    }),
+  ).rejects.toMatchObject({ code: 'card_not_found' });
 });

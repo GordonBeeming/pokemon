@@ -1,5 +1,7 @@
 import {
   type BinderLayout,
+  type BinderPocketTarget,
+  binderPocketTargetSchema,
   type BinderSlotLocation,
   formatDexNumber,
   pokemonDisplayName,
@@ -83,6 +85,34 @@ export function isTarget(slot: BinderSlotView | null | undefined): boolean {
     slot?.entryKind === 'set' ||
     isGroupTarget(slot)
   );
+}
+
+export function pocketCopyTarget(slot: BinderSlotView): BinderPocketTarget | null {
+  const kind = slot.entryKind ?? (slot.cardId ? 'exact-card' : 'empty');
+  let target: unknown;
+  switch (kind) {
+    case 'empty':
+      return null;
+    case 'reserved':
+      target = { kind, label: slot.label ?? null };
+      break;
+    case 'exact-card':
+      target = { kind, cardId: slot.cardId };
+      break;
+    case 'pokemon':
+      target = { kind, pokemonNumber: slot.pokemonNumber };
+      break;
+    case 'set':
+      target = { kind, setId: slot.setId, setLanguage: slot.setLanguage };
+      break;
+    case 'illustrator':
+    case 'trainer':
+    case 'energy':
+      target = { kind, key: slot.groupKey };
+      break;
+  }
+  const result = binderPocketTargetSchema.safeParse(target);
+  return result.success ? result.data : null;
 }
 
 export function placeText(at: BinderSlotLocation): string {

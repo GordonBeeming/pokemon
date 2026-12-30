@@ -22,6 +22,8 @@ export type PocketActionKey =
   | 'view'
   | 'find'
   | 'move'
+  | 'copy-target'
+  | 'paste-target'
   | 'change'
   | 'insert'
   | 'reserve'
@@ -31,7 +33,7 @@ export type PocketActionKey =
   | 'remove';
 
 /** Which actions a pocket offers, in the board's order. A read-only (archived) binder
- * keeps only the ones that change nothing: View card and Bookmark. */
+ * can still view cards, copy targets and bookmark pockets. */
 export function pocketActionItems({
   slot,
   editable,
@@ -43,8 +45,11 @@ export function pocketActionItems({
   editable: boolean;
   hasCard: boolean;
   hasClipboard: boolean;
-  on: Record<Exclude<PocketActionKey, 'ordered' | 'received' | 'rotate'>, () => void> &
-    Partial<Record<'ordered' | 'received' | 'rotate', () => void>>;
+  on: Record<
+    Exclude<PocketActionKey, 'ordered' | 'received' | 'rotate' | 'copy-target' | 'paste-target'>,
+    () => void
+  > &
+    Partial<Record<'ordered' | 'received' | 'rotate' | 'copy-target' | 'paste-target', () => void>>;
 }): ActionBarItem[] {
   const state = pocketState(slot);
   const target = isTarget(slot);
@@ -60,6 +65,24 @@ export function pocketActionItems({
     items.push({ key: 'find', label: 'Find cards', icon: 'magnifier', onSelect: on.find });
   if (editable && state !== 'empty')
     items.push({ key: 'move', label: 'Move', icon: 'move', shortcut: 'M', onSelect: on.move });
+  if (on['copy-target'])
+    items.push({
+      key: 'copy-target',
+      label: 'Copy',
+      icon: 'copy',
+      shortcut: '⌘C',
+      keyShortcuts: 'Meta+C Control+C',
+      onSelect: on['copy-target'],
+    });
+  if (editable && on['paste-target'])
+    items.push({
+      key: 'paste-target',
+      label: 'Paste target',
+      icon: 'paste-target',
+      shortcut: '⌘V',
+      keyShortcuts: 'Meta+V Control+V',
+      onSelect: on['paste-target'],
+    });
   if (editable && target)
     items.push({ key: 'change', label: 'Change target', icon: 'swap', onSelect: on.change });
   if (editable)

@@ -13,6 +13,7 @@ import { z } from 'zod';
 import {
   binderDisplayPatchRequestSchema,
   binderPasteRequestSchema,
+  binderPocketPasteRequestSchema,
   binderSearchQuerySchema,
   cardPlaceRequestSchema,
   collectionRemoveRequestSchema,
@@ -42,6 +43,7 @@ import {
   previewBinderPaste,
   fillBinderPage,
   pasteBinderCards,
+  pasteBinderPocket,
 } from '../../lib/binders';
 import { getTcgdexPreviewArtResponse, replaceSharedFanArt } from '../../lib/art';
 import {
@@ -1231,6 +1233,18 @@ browserApiRoutes.put('/binders/versions/:id/pages/order', async (c) => {
   }
 });
 
+browserApiRoutes.put('/binders/versions/:id/pocket-target', async (c) => {
+  try {
+    const parsed = binderPocketPasteRequestSchema.safeParse(await parsedJson(c.req.raw));
+    if (!parsed.success) return c.json({ ok: false, error: 'invalid_body' }, 400);
+    return c.json({
+      ok: true,
+      binder: await pasteBinderPocket(c.env.DB, sessionOwner(c), c.req.param('id'), parsed.data),
+    });
+  } catch (error) {
+    return apiFailure(c, error);
+  }
+});
 browserApiRoutes.post('/binders/versions/:id/entries/paste/preview', async (c) => {
   try {
     const parsed = binderPasteRequestSchema.safeParse(await parsedJson(c.req.raw));

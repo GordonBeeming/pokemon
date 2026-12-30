@@ -65,10 +65,14 @@ function pocket(at: string): HTMLButtonElement {
   return element;
 }
 
-async function key(target: Element, name: string): Promise<void> {
+async function key(
+  target: Element,
+  name: string,
+  modifiers: KeyboardEventInit = {},
+): Promise<void> {
   await step(() => {
     target.dispatchEvent(
-      new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }),
+      new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...modifiers }),
     );
   });
 }
@@ -138,6 +142,30 @@ it('keeps activity in the toolbar and copied cards available without banners', a
   await step(() => clear.click());
   expect(readCardClipboard()).toBeNull();
   await waitFor(() => document.querySelector('[role="dialog"]') === null);
+});
+
+it('does not paste into the old selection when arrow keys focus a different pocket', async () => {
+  await mount();
+  const first = pocket('0:0:0');
+  const second = pocket('0:0:1');
+  await step(() => {
+    first.click();
+    first.focus();
+  });
+  await key(first, 'c', { metaKey: true });
+  await key(first, 'ArrowRight');
+  expect(document.activeElement).toBe(second);
+  await key(second, 'v', { metaKey: true });
+  const writes = () => server.requests.filter((request) => request.path.endsWith('/pocket-target'));
+  expect(writes()).toHaveLength(0);
+
+  await step(() => second.click());
+  await key(second, 'v', { metaKey: true });
+  await waitFor(() => writes().length === 1);
+  expect(writes()[0]?.body).toMatchObject({
+    at: { page: 0, row: 0, column: 1 },
+    target: { kind: 'pokemon', pokemonNumber: 1 },
+  });
 });
 
 it('links to the activity page with a return to the current binder page', async () => {

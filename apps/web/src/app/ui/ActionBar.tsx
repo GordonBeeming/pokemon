@@ -10,6 +10,7 @@ export interface ActionBarItem {
   disabled?: boolean;
   /** Visible keyboard hint shown after the label, e.g. "M" for Move. */
   shortcut?: string;
+  keyShortcuts?: string;
   tone?: 'danger';
 }
 
@@ -18,7 +19,11 @@ function ItemContent({ item }: { item: ActionBarItem }): ReactElement {
     <>
       <Icon name={item.icon} />
       <span>{item.label}</span>
-      {item.shortcut ? <kbd className="action-bar-kbd">{item.shortcut}</kbd> : null}
+      {item.shortcut ? (
+        <kbd className="action-bar-kbd" aria-hidden="true">
+          {item.shortcut}
+        </kbd>
+      ) : null}
     </>
   );
 }
@@ -51,7 +56,7 @@ export function ActionBar({
           }
           onClick={item.onSelect}
           disabled={item.disabled}
-          aria-keyshortcuts={item.shortcut}
+          aria-keyshortcuts={item.keyShortcuts ?? item.shortcut}
           title={tooltips ? item.label : undefined}
         >
           <ItemContent item={item} />
@@ -80,7 +85,7 @@ export function ActionBar({
                   }
                   onClick={item.onSelect}
                   disabled={item.disabled}
-                  aria-keyshortcuts={item.shortcut}
+                  aria-keyshortcuts={item.keyShortcuts ?? item.shortcut}
                 >
                   <ItemContent item={item} />
                 </button>

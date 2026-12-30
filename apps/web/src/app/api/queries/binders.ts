@@ -23,6 +23,7 @@ import {
   type BinderEntry,
   type BinderLayout,
   type BinderPasteRequest,
+  type BinderPocketPasteRequest,
   type BinderSlotLocation,
 } from '@pokedex/shared';
 import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
@@ -521,6 +522,8 @@ export const binderApi = {
     mutate(versionId, '/entries/remove', 'POST', { at, expectedRevision }),
   shift: (versionId: string, from: BinderSlotLocation, offset: number, expectedRevision: number) =>
     mutate(versionId, '/entries/move', 'POST', { from, offset, expectedRevision }),
+  pastePocket: (versionId: string, request: BinderPocketPasteRequest) =>
+    mutate(versionId, '/pocket-target', 'PUT', request),
   paste: (versionId: string, request: BinderPasteRequest) =>
     mutate(versionId, '/entries/paste', 'POST', request),
   previewPaste: (versionId: string, request: BinderPasteRequest, signal?: AbortSignal) =>

@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import {
   type BinderBookmark,
   type BinderDisplayPatchRequest,
+  type BinderPocketTarget,
   type BinderSearchMatch,
   type BinderSlotLocation,
   type PageSection,
@@ -11,6 +12,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -53,6 +55,7 @@ import {
   frameCardFrom,
   parseSlotId,
   placedStatus,
+  pocketCopyTarget,
   pocketState,
   pocketTargetDescription,
   pocketTitle,
@@ -108,6 +111,7 @@ type PanelKind =
   | 'change'
   | 'insert'
   | 'paste'
+  | 'paste-target'
   | 'bookmark'
   | 'move-card'
   | 'remove'
@@ -192,6 +196,7 @@ export function BinderView({
   const [spread, setSpread] = useState(false);
   const { palette } = useFramePalette();
   const clipboard = useCardClipboard();
+  const [copiedTarget, setCopiedTarget] = useState<BinderPocketTarget | null>(null);
   const binders = useBinders();
   const binder = binders.data?.find((item) => item.id === binderId);
   const versionId = search.v ?? binder?.activeVersionId ?? binder?.latestVersionId ?? undefined;
@@ -525,6 +530,62 @@ export function BinderView({
     [write, selected, announce],
   );
 
+  const selectedTarget = selectedSlot ? pocketCopyTarget(selectedSlot) : null;
+  const canPasteTarget = editable && copiedTarget !== null;
+  const clearsPageBreak = copiedTarget?.kind === 'reserved' && selectedSlot?.startsNewPage;
+
+  function copySelectedTarget(): void {
+    if (!selectedTarget || pending) return;
+    setCopiedTarget(selectedTarget);
+    if (phone) deselect();
+    toast('success', 'Pocket target copied.');
+    announce('Pocket target copied.');
+  }
+
+  function pasteSelectedTarget(): void {
+    if (!selected || !copiedTarget || !version || !editable || pending) return;
+    const request = {
+      at: selected,
+      target: copiedTarget,
+      expectedRevision: version.revision,
+      confirmReplace: panel === 'paste-target',
+    };
+    void write({
+      label: 'Pocket target pasted.',
+      focusAt: selected,
+      run: () => binderApi.pastePocket(version.id, request),
+      // A changed pocket must be seen again before replacing its placement or order.
+      onConflict: () => setPanel(null),
+    }).then((ok) => {
+      if (ok) announce('Pocket target pasted.');
+    });
+  }
+
+  function requestPasteTarget(): void {
+    if (!canPasteTarget || pending) return;
+    if (selectedSlot?.assignedCardId || selectedSlot?.orderedCardId || clearsPageBreak) {
+      writer.clearError();
+      setPanel('paste-target');
+    } else pasteSelectedTarget();
+  }
+
+  const onPocketClipboardKey = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    if (moveSource || phoneSheet || pending || !selected || event.repeat) return;
+    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+    const focusedPocket =
+      event.target instanceof Element ? event.target.closest('[data-pocket]') : null;
+    if (focusedPocket && focusedPocket.getAttribute('data-pocket') !== locationKey(selected))
+      return;
+    const key = event.key.toLowerCase();
+    if (key === 'c' && selectedTarget && document.getSelection()?.isCollapsed !== false) {
+      event.preventDefault();
+      copySelectedTarget();
+    } else if (key === 'v' && canPasteTarget) {
+      event.preventDefault();
+      requestPasteTarget();
+    }
+  });
+
   // --- move -------------------------------------------------------------------
   const pickUp = useCallback(
     (at: BinderSlotLocation, slot: BinderSlotView) => {
@@ -711,6 +772,8 @@ export function BinderView({
   useEffect(() => {
     function onKey(event: globalThis.KeyboardEvent): void {
       if (panel || searching || isTypingTarget(event.target) || event.defaultPrevented) return;
+      onPocketClipboardKey(event);
+      if (event.defaultPrevented) return;
       const inPocket = event.target instanceof Element && event.target.closest('[data-pocket]');
       if (event.key === 'PageDown' || (event.key === 'ArrowRight' && !inPocket)) {
         event.preventDefault();
@@ -1002,6 +1065,8 @@ export function BinderView({
             view: () => setPanel('view'),
             find: () => setPanel('find'),
             move: () => pickUp(selected, selectedSlot),
+            'copy-target': selectedTarget ? copySelectedTarget : undefined,
+            'paste-target': canPasteTarget ? requestPasteTarget : undefined,
             change: () => setPanel('change'),
             insert: () => openPanel('insert'),
             reserve: () => setPanel('reserve'),
@@ -1623,6 +1688,28 @@ export function BinderView({
             )
           }
           onClose={closePanel}
+        />
+      ) : null}
+      {panel === 'paste-target' && selectedSlot ? (
+        <ConfirmDialog
+          open
+          title="Replace this pocket target?"
+          description={
+            <>
+              {selectedSlot.assignedCardId ? (
+                <p>The placed card will return to your unplaced collection copies.</p>
+              ) : null}
+              {selectedSlot.orderedCardId ? (
+                <p>The order will be cleared from this pocket.</p>
+              ) : null}
+              {clearsPageBreak ? <p>The page break on this target will be removed.</p> : null}
+              {writer.error ? <p role="alert">{writer.error}</p> : null}
+            </>
+          }
+          confirmLabel="Paste target"
+          pending={pending}
+          onConfirm={pasteSelectedTarget}
+          onCancel={closePanel}
         />
       ) : null}
       {panel === 'paste' &&

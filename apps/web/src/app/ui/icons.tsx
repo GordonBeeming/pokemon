@@ -9,6 +9,7 @@ export const ICON_NAMES = [
   'swap',
   'insert',
   'paste',
+  'paste-target',
   'bookmark',
   'bin',
   'plus',
@@ -57,6 +58,7 @@ const PATHS: Record<IconName, ReactElement> = {
   paste: (
     <path d="M9 3.5h6v3H9zM6 5.5h3v1a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2v-1h3v15H6zM9.5 13h5M9.5 17h5" />
   ),
+  'paste-target': <path d="M6 11v9h12v-9M12 3v13m-3-3 3 3 3-3" />,
   bookmark: <path d="M6 3.5h12v17l-6-4-6 4z" />,
   bin: <path d="M5 7h14M9 7V4.5h6V7M7 7l1 12.5h8L17 7M10 11v5M14 11v5" />,
   plus: <path d="M12 4v16M4 12h16" />,
