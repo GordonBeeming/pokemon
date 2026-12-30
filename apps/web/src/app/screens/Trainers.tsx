@@ -1,3 +1,4 @@
+import { useSearchDraft } from '../ui/useSearchDraft';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useMemo, type ReactElement } from 'react';
 import { useSetTrainerFavorite, useTrainers, type Trainer } from '../api/queries/trainers';
@@ -20,10 +21,11 @@ export function Trainers({ search }: { search: TrainersSearch }): ReactElement {
   const trainers = useTrainers();
   const setFavorite = useSetTrainerFavorite();
 
-  function updateSearch(patch: Partial<TrainersSearch>): void {
-    void navigate({ search: (prev) => ({ ...prev, ...patch }) });
+  function updateSearch(patch: Partial<TrainersSearch>, replace = false): void {
+    void navigate({ search: (prev) => ({ ...prev, ...patch }), replace });
   }
 
+  const { draft, setDraft } = useSearchDraft(search.q, (q) => updateSearch({ q }, true));
   const needle = search.q.trim().toLocaleLowerCase('en-AU');
   const filtered = useMemo(
     () =>
@@ -97,9 +99,9 @@ export function Trainers({ search }: { search: TrainersSearch }): ReactElement {
           Find a trainer
           <input
             type="search"
-            value={search.q}
+            value={draft}
             placeholder="Name"
-            onChange={(event) => updateSearch({ q: event.target.value })}
+            onChange={(event) => setDraft(event.target.value)}
           />
         </label>
         <SegmentedControl<IllustratorSortOrder>

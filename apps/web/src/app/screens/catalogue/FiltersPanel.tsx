@@ -1,3 +1,4 @@
+import { useLocalSearch } from '../../ui/useSearchDraft';
 import {
   FRAME_TYPES,
   POKEMON_DISCOVERY_CATEGORIES,
@@ -5,7 +6,7 @@ import {
   RARITY_LABELS,
   type FrameType,
 } from '@pokedex/shared';
-import { useState, type ReactElement } from 'react';
+import { type ReactElement } from 'react';
 import { useSets } from '../../api/queries/sets';
 import { RARITY_VISUALS } from '../../cards/rarity-visuals';
 import { catalogueSortOrders, type CatalogueSearch } from '../../routes/search-params';
@@ -52,7 +53,7 @@ export function FiltersPanel({
   onChange: (patch: Partial<CatalogueSearch>) => void;
 }): ReactElement {
   const sets = useSets();
-  const [setQuery, setSetQuery] = useState('');
+  const { query: setQuery, draft, setDraft } = useLocalSearch();
   const matchingSets = (sets.data ?? []).filter((set) =>
     set.setName.toLocaleLowerCase('en-AU').includes(setQuery.trim().toLocaleLowerCase('en-AU')),
   );
@@ -64,8 +65,8 @@ export function FiltersPanel({
         <input
           type="search"
           placeholder="Find a set"
-          value={setQuery}
-          onChange={(event) => setSetQuery(event.target.value)}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
         />
         <div className="filters-panel-list">
           {matchingSets.map((set) => (

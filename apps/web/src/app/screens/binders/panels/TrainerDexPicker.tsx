@@ -1,3 +1,4 @@
+import { useLocalSearch } from '../../../ui/useSearchDraft';
 import { TRAINER_REGIONS, type TrainerDexEntry } from '@pokedex/shared';
 import { useState, type ReactElement } from 'react';
 import { useTrainerDex } from '../../../api/queries/trainer-dex';
@@ -13,7 +14,7 @@ export function TrainerDexPicker({
   onSelect: (trainer: TrainerDexEntry) => void;
 }): ReactElement {
   const trainers = useTrainerDex();
-  const [query, setQuery] = useState('');
+  const { query, draft, setDraft } = useLocalSearch();
   const [region, setRegion] = useState('all');
   const [limit, setLimit] = useState(40);
   const needle = query.trim().toLocaleLowerCase('en-AU');
@@ -33,9 +34,9 @@ export function TrainerDexPicker({
         <input
           type="search"
           placeholder="Brock, Misty, Cynthia…"
-          value={query}
+          value={draft}
           onChange={(event) => {
-            setQuery(event.target.value);
+            setDraft(event.target.value);
             setLimit(40);
           }}
         />

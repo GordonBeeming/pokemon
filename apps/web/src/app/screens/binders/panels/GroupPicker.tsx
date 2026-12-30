@@ -1,3 +1,4 @@
+import { useLocalSearch } from '../../../ui/useSearchDraft';
 import { InfiniteLoader } from '../../../ui/InfiniteLoader';
 import { ENERGY_GROUPS, energyGroupName, type EnergyGroup } from '@pokedex/shared';
 import { useState, type ReactElement } from 'react';
@@ -47,7 +48,7 @@ export function GroupPicker({
   const illustrators = useIllustrators({ enabled: kind === 'illustrator' });
   const trainers = useTrainers({ enabled: kind === 'trainer' });
   const source = kind === 'illustrator' ? illustrators : trainers;
-  const [query, setQuery] = useState('');
+  const { query, draft, setDraft } = useLocalSearch();
   const [offset, setOffset] = useState(0);
   const groups = sortGroups(
     (source.data ?? []).map((group) => ({
@@ -65,10 +66,10 @@ export function GroupPicker({
         <span>{kind === 'illustrator' ? 'Search illustrators' : 'Search trainers'}</span>
         <input
           type="search"
-          value={query}
+          value={draft}
           placeholder="Name"
           onChange={(event) => {
-            setQuery(event.target.value);
+            setDraft(event.target.value);
             setOffset(0);
           }}
         />

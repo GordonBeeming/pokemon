@@ -1,3 +1,4 @@
+import { useSearchDraft } from '../ui/useSearchDraft';
 import { uniqueItems } from '../api/infinite-data';
 import {
   artistKey,
@@ -9,7 +10,15 @@ import {
   type RarityKey,
 } from '@pokedex/shared';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 import { flushSync } from 'react-dom';
 import { useCatalogueSearch } from '../api/queries/catalogue';
 import { useIllustrators, useSetIllustratorFavorite } from '../api/queries/illustrators';
@@ -27,6 +36,7 @@ import {
 import { FilterChips, type FilterChipItem } from '../ui/Chip';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/icons';
+import { isPlainLinkClick } from '../ui/link-click';
 import { MenuButton, MenuItem } from '../ui/MenuButton';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { Sheet } from '../ui/Sheet';
@@ -49,6 +59,10 @@ const BLANK_POKEDEX_SEARCH = pokedexSearch.parse({});
 const BLANK_ILLUSTRATORS_SEARCH = illustratorsSearch.parse({});
 const BLANK_TRAINERS_SEARCH = trainersSearch.parse({});
 
+function equalSearchFields(left: Pick<CatalogueSearch, 'q' | 'number'>, right: typeof left) {
+  return left.q === right.q && left.number.trim() === right.number.trim();
+}
+
 export function Catalogue({ search }: { search: CatalogueSearch }): ReactElement {
   const navigate = useNavigate({ from: '/catalogue' });
   const query = useCatalogueSearch(search);
@@ -62,23 +76,35 @@ export function Catalogue({ search }: { search: CatalogueSearch }): ReactElement
   const discover = useDiscoverSpecies();
   const galleryRef = useRef<HTMLDivElement>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [queryDraft, setQueryDraft] = useState(search.q);
   const [dirtyInspector, setDirtyInspector] = useState(false);
   const toast = useToast();
 
-  useEffect(() => setQueryDraft(search.q), [search.q]);
-  const [numberDraft, setNumberDraft] = useState(search.number);
-  useEffect(() => setNumberDraft(search.number), [search.number]);
-
   const updateSearch = useCallback(
-    (patch: Partial<CatalogueSearch>, resetPage = true) => {
+    (patch: Partial<CatalogueSearch>, resetPage = true, replace = false) => {
       void navigate({
         search: (prev) => ({ ...prev, ...patch, page: resetPage ? 1 : (patch.page ?? prev.page) }),
-        resetScroll: !('card' in patch),
+        resetScroll: !('card' in patch) && !replace,
+        replace,
       });
     },
     [navigate],
   );
+
+  const searchFields = useMemo(
+    () => ({ q: search.q, number: search.number }),
+    [search.q, search.number],
+  );
+  const { draft, setDraft, submit, reset } = useSearchDraft(
+    searchFields,
+    (fields) => {
+      if (!equalSearchFields(fields, searchFields)) {
+        updateSearch({ q: fields.q, number: fields.number.trim() }, true, true);
+      }
+    },
+    equalSearchFields,
+  );
+
+  const searchEditing = !equalSearchFields(draft, searchFields);
 
   const speciesEntry = search.dex
     ? NATIONAL_POKEDEX.find((entry) => entry.number === search.dex)
@@ -337,7 +363,14 @@ export function Catalogue({ search }: { search: CatalogueSearch }): ReactElement
             </Link>
           ) : null}
           {contextual ? (
-            <Link className="text-button back-link" to="/catalogue" search={BLANK_SEARCH}>
+            <Link
+              className="text-button back-link"
+              to="/catalogue"
+              search={BLANK_SEARCH}
+              onClick={(event) => {
+                if (isPlainLinkClick(event)) reset();
+              }}
+            >
               Show full catalogue
             </Link>
           ) : null}
@@ -462,17 +495,20 @@ export function Catalogue({ search }: { search: CatalogueSearch }): ReactElement
             role="search"
             onSubmit={(event) => {
               event.preventDefault();
-              updateSearch({ q: queryDraft, number: numberDraft.trim() });
+              submit(draft);
             }}
           >
             <label className="catalogue-search-field">
               Search
               <input
                 ref={searchInputRef}
-                value={queryDraft}
+                value={draft.q}
                 maxLength={200}
                 placeholder="Name, set, number or artist"
-                onChange={(event) => setQueryDraft(event.target.value)}
+                onChange={(event) => {
+                  const q = event.target.value;
+                  setDraft((previous) => ({ ...previous, q }));
+                }}
               />
             </label>
             {/* A species gallery's search box already takes a number; everywhere else a
@@ -481,11 +517,14 @@ export function Catalogue({ search }: { search: CatalogueSearch }): ReactElement
               <label className="catalogue-number-field">
                 Card no.
                 <input
-                  value={numberDraft}
+                  value={draft.number}
                   maxLength={32}
                   placeholder="e.g. 33"
                   autoCapitalize="characters"
-                  onChange={(event) => setNumberDraft(event.target.value)}
+                  onChange={(event) => {
+                    const number = event.target.value;
+                    setDraft((previous) => ({ ...previous, number }));
+                  }}
                 />
               </label>
             ) : null}
@@ -513,7 +552,7 @@ export function Catalogue({ search }: { search: CatalogueSearch }): ReactElement
             <button type="submit" disabled={busy}>
               {busy ? 'Searching…' : 'Search'}
             </button>
-            <CopyMenu filters={search} cards={cards} total={total} busy={busy} />
+            <CopyMenu filters={search} cards={cards} total={total} busy={busy || searchEditing} />
             <MenuButton
               className="catalogue-more-menu"
               align="end"
@@ -525,7 +564,12 @@ export function Catalogue({ search }: { search: CatalogueSearch }): ReactElement
                 <>
                   <MenuItem
                     label="Add these results to a binder…"
-                    hint="Every result, in catalogue order."
+                    hint={
+                      searchEditing
+                        ? 'Waiting for search results.'
+                        : 'Every result, in catalogue order.'
+                    }
+                    disabled={searchEditing}
                     onSelect={() => {
                       close();
                       setRareAction('bulk-add');

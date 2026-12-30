@@ -1,7 +1,8 @@
+import { useLocalSearch } from '../ui/useSearchDraft';
 import { RARITY_KEYS, RARITY_LABELS } from '@pokedex/shared';
 import { isPlainLinkClick } from '../ui/link-click';
 import { Link, useNavigate, useRouter } from '@tanstack/react-router';
-import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, type ReactElement } from 'react';
 import { Button, Disclosure, DisclosurePanel, Heading } from 'react-aria-components';
 import { useSession } from '../api/queries/session';
 import { useSetCodes, useSets, useSetSetFavorite } from '../api/queries/sets';
@@ -70,7 +71,7 @@ export function Sets({ search }: { search: SetsSearch }): ReactElement {
   // setId+language rather than asking ws-data-2 to widen their contract for one row.
   const facets = useSets({ preview: true });
   const setFavorite = useSetSetFavorite();
-  const [query, setQuery] = useState('');
+  const { query, draft, setDraft } = useLocalSearch();
   const legendBeside = useMediaQuery(LEGEND_BESIDE_QUERY);
   const isDesktop = useIsDesktop();
 
@@ -144,8 +145,8 @@ export function Sets({ search }: { search: SetsSearch }): ReactElement {
           id="sets-find"
           type="search"
           placeholder="Find a set by name or code"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
         />
         {legendBeside ? null : (
           <Disclosure className="sets-legend-disclosure">

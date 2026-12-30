@@ -1,3 +1,4 @@
+import { useSearchDraft } from '../ui/useSearchDraft';
 import {
   formatDexNumber,
   normalizePokemonSearchText,
@@ -68,12 +69,14 @@ export function Pokedex({ search }: { search: PokedexSearch }): ReactElement {
     // while the visitor is actively paging or filtering.
   }, [coverage.isLoading]);
 
-  function updateSearch(patch: Partial<PokedexSearch>, resetPage = true): void {
+  function updateSearch(patch: Partial<PokedexSearch>, resetPage = true, replace = false): void {
     void navigate({
       search: (prev) => ({ ...prev, ...patch, page: resetPage ? 1 : (patch.page ?? prev.page) }),
+      replace,
     });
   }
 
+  const { draft, setDraft } = useSearchDraft(search.q, (q) => updateSearch({ q }, true, true));
   const needle = normalizePokemonSearchText(search.q.trim());
   const regionOptions = useMemo(() => {
     const matchesBase = (entry: NationalPokedexEntry): boolean => {
@@ -140,9 +143,9 @@ export function Pokedex({ search }: { search: PokedexSearch }): ReactElement {
           Find a Pokémon
           <input
             type="search"
-            value={search.q}
+            value={draft}
             placeholder="Name, #number, type, or first-found region"
-            onChange={(event) => updateSearch({ q: event.target.value })}
+            onChange={(event) => setDraft(event.target.value)}
           />
         </label>
         <SelectField

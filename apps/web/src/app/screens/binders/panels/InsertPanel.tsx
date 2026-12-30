@@ -1,3 +1,4 @@
+import { useLocalSearch } from '../../../ui/useSearchDraft';
 import { InfiniteLoader } from '../../../ui/InfiniteLoader';
 import {
   type BinderEntry,
@@ -116,7 +117,7 @@ export function InsertPanel({
   const destinations = useInsertDestinations(versionId);
   const [chosenTrainer, setChosenTrainer] = useState<TrainerDexEntry | null>(null);
   const [kind, setKind] = useState<Kind>('pokemon');
-  const [query, setQuery] = useState('');
+  const { query, draft, setDraft, clearSearch } = useLocalSearch();
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<Map<string, BinderEntry>>(new Map());
   const [message, setMessage] = useState('');
@@ -368,7 +369,7 @@ export function InsertPanel({
             setKind(value);
             setWorking(false);
             setChosenTrainer(null);
-            setQuery('');
+            clearSearch();
             setOffset(0);
             setSelected(new Map());
             setMessage('');
@@ -394,10 +395,10 @@ export function InsertPanel({
               <span>Search targets</span>
               <input
                 type="search"
-                value={query}
+                value={draft}
                 placeholder="Name, Pokédex number, or region"
                 onChange={(event) => {
-                  setQuery(event.target.value);
+                  setDraft(event.target.value);
                   setOffset(0);
                 }}
               />
@@ -405,7 +406,7 @@ export function InsertPanel({
             <div className="panel-actions">
               <button
                 type="button"
-                disabled={busy || pokemon.length === 0}
+                disabled={busy || draft !== query || pokemon.length === 0}
                 onClick={() =>
                   setSelected(
                     new Map(
@@ -526,10 +527,10 @@ export function InsertPanel({
               <span>Search sets</span>
               <input
                 type="search"
-                value={query}
+                value={draft}
                 placeholder="Set name or code"
                 onChange={(event) => {
-                  setQuery(event.target.value);
+                  setDraft(event.target.value);
                   setOffset(0);
                 }}
               />
@@ -656,7 +657,7 @@ export function InsertPanel({
               palette={palette}
               pending={busy}
               selectedIds={new Set(selected.keys())}
-              onTotal={(total, active) => setExactTotal({ total, query: active })}
+              onTotal={setExactTotal}
               onPick={(card) => toggle(card.id, exactEntry(card.id))}
             />
           </>

@@ -66,12 +66,12 @@ vi.mock('./CardPicker', () => ({
   }: {
     query: PickerQuery;
     onPick: (card: ResolvedCard) => void;
-    onTotal: (n: number, q: PickerQuery) => void;
+    onTotal: (result: { total: number; query: PickerQuery } | null) => void;
   }) => {
     const criteria = JSON.stringify(query);
     const ref = useRef({ onTotal, query });
     ref.current = { onTotal, query };
-    useEffect(() => ref.current.onTotal(2, ref.current.query), [criteria]);
+    useEffect(() => ref.current.onTotal({ total: 2, query: ref.current.query }), [criteria]);
     return (
       <button
         type="button"

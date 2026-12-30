@@ -1,3 +1,4 @@
+import { useLocalSearch } from '../../../ui/useSearchDraft';
 import { InfiniteLoader } from '../../../ui/InfiniteLoader';
 import {
   energyGroupName,
@@ -47,7 +48,7 @@ export function PageFillPanel({
 }): ReactElement {
   const sets = useSets();
   const [kind, setKind] = useState<Kind>('set');
-  const [query, setQuery] = useState('');
+  const { query, draft, setDraft, clearSearch } = useLocalSearch();
   const [offset, setOffset] = useState(0);
   const [chosen, setChosen] = useState<{
     key: string;
@@ -81,7 +82,7 @@ export function PageFillPanel({
           value={kind}
           onChange={(value) => {
             setKind(value);
-            setQuery('');
+            clearSearch();
             setOffset(0);
             setChosen(null);
           }}
@@ -120,10 +121,10 @@ export function PageFillPanel({
               <span>{kind === 'set' ? 'Search sets' : 'Search Pokémon'}</span>
               <input
                 type="search"
-                value={query}
+                value={draft}
                 placeholder={kind === 'set' ? 'Set name or code' : 'Name or Pokédex number'}
                 onChange={(event) => {
-                  setQuery(event.target.value);
+                  setDraft(event.target.value);
                   setOffset(0);
                 }}
               />

@@ -1,3 +1,4 @@
+import { useSearchDraft } from '../ui/useSearchDraft';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useMemo, type ReactElement } from 'react';
 import {
@@ -22,10 +23,11 @@ export function Illustrators({ search }: { search: IllustratorsSearch }): ReactE
   const illustrators = useIllustrators();
   const setFavorite = useSetIllustratorFavorite();
 
-  function updateSearch(patch: Partial<IllustratorsSearch>): void {
-    void navigate({ search: (prev) => ({ ...prev, ...patch }) });
+  function updateSearch(patch: Partial<IllustratorsSearch>, replace = false): void {
+    void navigate({ search: (prev) => ({ ...prev, ...patch }), replace });
   }
 
+  const { draft, setDraft } = useSearchDraft(search.q, (q) => updateSearch({ q }, true));
   const needle = search.q.trim().toLocaleLowerCase('en-AU');
   const filtered = useMemo(() => {
     const list = (illustrators.data ?? []).filter((entry) =>
@@ -100,9 +102,9 @@ export function Illustrators({ search }: { search: IllustratorsSearch }): ReactE
           Find an illustrator
           <input
             type="search"
-            value={search.q}
+            value={draft}
             placeholder="Name"
-            onChange={(event) => updateSearch({ q: event.target.value })}
+            onChange={(event) => setDraft(event.target.value)}
           />
         </label>
         <SegmentedControl<IllustratorSortOrder>

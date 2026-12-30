@@ -1,3 +1,4 @@
+import { useLocalSearch } from '../../ui/useSearchDraft';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useState, type ReactElement } from 'react';
 import type { BinderActivityResult } from '@pokedex/shared';
@@ -25,7 +26,7 @@ export function BinderActivity({
   onMutation?: (mutation: BinderMutation) => void;
 }): ReactElement {
   const [batch, setBatch] = useState('');
-  const [query, setQuery] = useState('');
+  const { query, draft, setDraft, clearSearch } = useLocalSearch();
   const [kind, setKind] = useState('all');
   const [sort, setSort] = useState('binder');
   const [sections, setSections] = useState<string[]>([]);
@@ -64,33 +65,28 @@ export function BinderActivity({
     const controller = new AbortController();
     setLoading(true);
     setError('');
-    const timer = setTimeout(() => {
-      const params = new URLSearchParams({
-        q: query,
-        kind,
-        sort,
-        sections: JSON.stringify(sections),
+    const params = new URLSearchParams({
+      q: query,
+      kind,
+      sort,
+      sections: JSON.stringify(sections),
+    });
+    if (batch) params.set('batch', batch);
+    void api
+      .binderActivity(binderId, params, controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) {
+          setData(result);
+          setLoading(false);
+        }
+      })
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted) {
+          setError(userMessage(cause));
+          setLoading(false);
+        }
       });
-      if (batch) params.set('batch', batch);
-      void api
-        .binderActivity(binderId, params, controller.signal)
-        .then((result) => {
-          if (!controller.signal.aborted) {
-            setData(result);
-            setLoading(false);
-          }
-        })
-        .catch((cause: unknown) => {
-          if (!controller.signal.aborted) {
-            setError(userMessage(cause));
-            setLoading(false);
-          }
-        });
-    }, 200);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
+    return () => controller.abort();
   }, [binderId, revision, batch, query, kind, sort, sections, refresh]);
   async function checkpoint() {
     if (saving || loading || !data?.pendingChanges) return;
@@ -232,8 +228,8 @@ export function BinderActivity({
           <input
             type="search"
             maxLength={200}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
             placeholder="Card name, set or number"
           />
         </label>
@@ -316,7 +312,7 @@ export function BinderActivity({
                 type="button"
                 className="button-text"
                 onClick={() => {
-                  setQuery('');
+                  clearSearch();
                   setKind('all');
                   setSections([]);
                 }}

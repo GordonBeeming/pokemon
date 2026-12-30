@@ -80,7 +80,6 @@ test('a card number box narrows a name search to one printing', async ({ page })
   await page.goto('/catalogue?q=squirtle');
   await ensureCatalogueControlsOpen(page);
   await page.getByLabel('Card no.').fill(target.number);
-  await page.getByRole('button', { name: 'Search', exact: true }).click();
   // The router keeps an all-digit string as text by writing it JSON-quoted ("33").
   await expect
     .poll(() => new URL(page.url()).searchParams.get('number')?.replace(/"/gu, ''))
@@ -120,11 +119,17 @@ for (const { width, height, collapsed } of [
     await expect(search).toBeInViewport();
     await page.keyboard.type('squirtle');
     await expect(search).toHaveValue('squirtle');
+    await expect(page).toHaveURL(/[?&]q=squirtle(?:&|$)/u);
+
+    const cardNumber = page.getByRole('textbox', { name: 'Card no.' });
+    await cardNumber.scrollIntoViewIfNeeded();
+    await expect(cardNumber).toBeInViewport();
+    await cardNumber.fill('007');
+    await expect(page).toHaveURL(/[?&]number=007(?:&|$)/u);
+    await expect(page.locator('.catalogue-grid a[aria-label*="· 007"]').first()).toBeVisible();
     const submit = page.getByRole('button', { name: 'Search', exact: true });
     await submit.scrollIntoViewIfNeeded();
     await expect(submit).toBeInViewport();
-    await submit.click();
-    await expect(page).toHaveURL(/[?&]q=squirtle(?:&|$)/u);
     await expectLayoutSound(page, 'The expanded catalogue search');
 
     if (collapsed) {

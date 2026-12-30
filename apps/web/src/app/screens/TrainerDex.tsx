@@ -1,3 +1,4 @@
+import { useSearchDraft } from '../ui/useSearchDraft';
 import { TRAINER_REGIONS } from '@pokedex/shared';
 import { Link } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
@@ -17,6 +18,7 @@ export function TrainerDex({
   onSearch: (search: TrainerDexSearch) => void;
 }): ReactElement {
   const trainers = useTrainerDex();
+  const { draft, setDraft } = useSearchDraft(search.q, (q) => change({ q }));
   const needle = search.q.trim().toLocaleLowerCase('en-AU');
   const filtered = (trainers.data ?? []).filter(
     (t) =>
@@ -53,10 +55,10 @@ export function TrainerDex({
           Find a trainer
           <input
             type="search"
-            value={search.q}
+            value={draft}
             maxLength={200}
             placeholder="Brock, Misty, Cynthia…"
-            onChange={(e) => change({ q: e.target.value })}
+            onChange={(e) => setDraft(e.target.value)}
           />
         </label>
         <SelectField

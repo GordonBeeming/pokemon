@@ -1,3 +1,4 @@
+import { useSearchDraft } from '../../../ui/useSearchDraft';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { pokemonDisplayName } from '@pokedex/shared';
 import { InfiniteLoader } from '../../../ui/InfiniteLoader';
@@ -72,7 +73,7 @@ export function CardPicker({
   pending: boolean;
   selectedIds?: ReadonlySet<string>;
   onPick?: (card: ResolvedCard) => void;
-  onTotal?: (total: number, query: PickerQuery) => void;
+  onTotal?: (result: { total: number; query: PickerQuery } | null) => void;
   searchLabel?: string;
   autoSearch?: boolean;
   placeholder?: string;
@@ -81,8 +82,11 @@ export function CardPicker({
   /** Draws each result in place of the default pick button, keeping the grid's look. */
   renderItem?: (card: ResolvedCard) => ReactElement;
 }): ReactElement {
-  const [draft, setDraft] = useState(query.q);
   const [active, setActive] = useState<PickerQuery | null>(autoSearch ? query : null);
+  const { draft, setDraft, submit } = useSearchDraft(query.q, (q) =>
+    setActive({ ...query, q: q.trim() }),
+  );
+  const editing = draft.trim() !== (active?.q.trim() ?? query.q.trim());
   const criteria = active ? JSON.stringify([active.q, active.filters ?? {}]) : null;
   const request = useInfiniteQuery({
     queryKey: ['catalogue', 'search', 'picker', criteria],
@@ -115,8 +119,10 @@ export function CardPicker({
   onTotalRef.current = onTotal;
   const total = request.data?.pages[0]?.total;
   useEffect(() => {
-    if (active && total !== undefined) onTotalRef.current?.(total, active);
-  }, [active, total]);
+    onTotalRef.current?.(
+      !editing && active && total !== undefined ? { total, query: active } : null,
+    );
+  }, [active, editing, total]);
 
   const shown = results?.cards.filter((card) => !hideIds?.has(card.id)) ?? [];
   return (
@@ -126,7 +132,7 @@ export function CardPicker({
         role="search"
         onSubmit={(event) => {
           event.preventDefault();
-          setActive({ ...query, q: draft });
+          submit(draft);
         }}
       >
         <label>

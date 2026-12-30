@@ -1,3 +1,4 @@
+import { useSearchDraft } from '../ui/useSearchDraft';
 import { type WantedEntry } from '@pokedex/shared';
 import { useEffect, useState, type ReactElement } from 'react';
 import { Link } from '@tanstack/react-router';
@@ -22,6 +23,7 @@ export function Wanted({
 }): ReactElement {
   const title = missing ? 'Missing' : 'Wanted';
   const binders = useBinders();
+  const { draft, setDraft } = useSearchDraft(search.q, (q) => change({ q }));
   const [inspected, setInspected] = useState<WantedEntry | null>(null);
   const scope =
     search.scope === 'all' ||
@@ -98,10 +100,10 @@ export function Wanted({
           Search
           <input
             type="search"
-            value={search.q}
+            value={draft}
             maxLength={200}
             placeholder="Card, set or number"
-            onChange={(e) => change({ q: e.target.value })}
+            onChange={(e) => setDraft(e.target.value)}
           />
         </label>
         <label>
