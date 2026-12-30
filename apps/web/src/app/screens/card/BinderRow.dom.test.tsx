@@ -40,6 +40,7 @@ function createTestRouter(content: () => ReactElement) {
 
 let container: HTMLDivElement, root: Root, queryClient: QueryClient;
 let placeCalls: unknown[];
+let orderCalls: unknown[];
 
 function slot(page: number, row: number, column: number): SlotRef {
   return {
@@ -61,7 +62,8 @@ const VERSION_SUMMARY = {
   pageCount: 1,
 };
 
-function stubFetch(): void {
+function stubFetch(placed = true): void {
+  orderCalls = [];
   placeCalls = [];
   vi.stubGlobal(
     'fetch',
@@ -81,11 +83,41 @@ function stubFetch(): void {
             ],
           }),
         );
+      if (input.endsWith('/order')) {
+        orderCalls.push(typeof init?.body === 'string' ? JSON.parse(init.body) : undefined);
+        return Promise.resolve(
+          jsonResponse({
+            ok: true,
+            binder: { version: VERSION_SUMMARY, pages: [] },
+          }),
+        );
+      }
       if (input.startsWith('/api/binders/versions/v1'))
         return Promise.resolve(
           jsonResponse({
             ok: true,
-            binder: { version: VERSION_SUMMARY, pages: [], nextPage: null },
+            binder: {
+              version: VERSION_SUMMARY,
+              pages: [
+                {
+                  id: 'p1',
+                  position: 1,
+                  kind: 'slots',
+                  label: null,
+                  slots: [
+                    {
+                      pageId: 'p1',
+                      row: 0,
+                      column: 1,
+                      cardId: 'card-1',
+                      assignedCardId: placed ? 'card-1' : null,
+                      orderedCardId: placed ? null : 'card-1',
+                    },
+                  ],
+                },
+              ],
+              nextPage: null,
+            },
           }),
         );
       if (input.startsWith('/api/cards/') && input.endsWith('/place')) {
@@ -162,6 +194,41 @@ afterEach(async () => {
 });
 
 describe('BinderRow', () => {
+  it.each([true, false])(
+    'updates an existing pocket to ordered or received (%s)',
+    async (placed) => {
+      stubFetch(placed);
+      await renderRow({
+        looseCopies: 0,
+        autoExpand: true,
+        match: {
+          ...NO_TARGETS,
+          binderId: 'binder-1',
+          name: 'Collections',
+          placed: placed ? [slot(1, 0, 1)] : [],
+          ordered: placed ? [] : [slot(1, 0, 1)],
+          nextTarget: null,
+          endDestination: null,
+        },
+      });
+      const button = [...container.querySelectorAll('button')].find((b) =>
+        b.textContent?.startsWith(placed ? 'Mark ordered' : 'Mark received'),
+      );
+      expect(button?.textContent).toContain('Page 2, pocket 2');
+      await step(() => button?.click());
+      await flushUntil(() => orderCalls.length > 0);
+      expect(orderCalls).toEqual([
+        {
+          at: { page: 1, row: 0, column: 1 },
+          cardId: 'card-1',
+          status: placed ? 'ordered' : 'received',
+          expectedRevision: 7,
+        },
+      ]);
+      expect(placeCalls).toEqual([]);
+    },
+  );
+
   it.each([false, true])(
     'adds another incoming order to an available pocket (%s)',
     async (hasWaitingTarget) => {
@@ -177,7 +244,10 @@ describe('BinderRow', () => {
           endDestination: slot(3, 1, 1),
         },
       });
-      const action = container.querySelector<HTMLButtonElement>('.binder-order-button');
+      expect(container.textContent).not.toContain('Place here');
+      const action = [...container.querySelectorAll('button')].find(
+        (button) => button.textContent === 'Add ordered copy',
+      );
       expect(action?.textContent).toBe('Add ordered copy');
       await step(() => action?.click());
       await flushUntil(() => placeCalls.length > 0);
